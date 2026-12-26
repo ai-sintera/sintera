@@ -54,6 +54,42 @@ specs/<feature-id>-<slug>/
 
 Small changes may use `spec.md`, `plan.md`, and `tasks.md`. Changes to contracts, storage, sandboxing, providers, or SkillOpt always require the complete artifact set.
 
+## 1.1 Spec Kit project layout and customization
+
+Spec Kit is initialized at the repository root. Its generated project state is
+the operational source for the workflow:
+
+```text
+.specify/
+  memory/
+    constitution.md
+  templates/
+    overrides/
+  extensions/
+    sintera-sdd/
+  extensions.yml
+```
+
+The constitution is stored at `.specify/memory/constitution.md` and is created
+or updated with `/speckit-constitution`. This file is the only executable
+constitution for the repository. This document explains the process and must
+not duplicate it as a second constitution.
+
+Sintera uses a combined customization model:
+
+- project-local overrides in `.specify/templates/overrides/` provide the MVP
+  changes to Spec Kit templates;
+- the `sintera-sdd` preset is the reusable home for stable template and
+  methodology changes;
+- the `sintera-sdd` extension is the home for commands, validation gates,
+  scripts, and lifecycle hooks;
+- `.specify/extensions.yml` records enabled extensions and hook configuration.
+
+Project configuration and reviewed extension sources are version controlled.
+Catalog caches, registry state, local overrides, credentials, and generated
+runtime caches are not committed. Extension versions and source references are
+recorded in the bootstrap documentation so a clean checkout can be recreated.
+
 ## 2. Feature lifecycle
 
 ```text
@@ -74,7 +110,7 @@ constitution
 
 ### Gate 0. Constitution
 
-Create `docs/sintera/constitution.md` with these principles:
+Create `.specify/memory/constitution.md` with these principles:
 
 - Rust owns the runtime and state machine
 - external integrations use versioned contracts
