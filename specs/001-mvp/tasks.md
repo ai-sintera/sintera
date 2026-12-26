@@ -11,14 +11,16 @@
 - [ ] Install the pinned Spec Kit CLI as a development tool using `uv tool install specify-cli` or the repository bootstrap equivalent.
 - [ ] Record the selected Spec Kit version and agent integration in the repository bootstrap documentation.
 - [ ] Run `specify init . --integration <agent>` and commit the generated `.specify/` project artifacts.
-- [ ] Create `docs/constitution.md` with the runtime, contract, security, evidence, and rollback principles from `docs/sdd.md`.
+- [ ] Run `/speckit-constitution` and create `.specify/memory/constitution.md` with the runtime, contract, security, evidence, evaluation, recovery, and rollback principles from `docs/sdd.md`.
+- [ ] Add project-local Spec Kit template overrides under `.specify/templates/overrides/` for Sintera FR/SC traceability and evidence requirements.
+- [ ] Define the boundary and installation contract for the future `sintera-sdd` preset and extension.
 - [ ] Create the complete feature directory under `specs/001-mvp/`.
 - [ ] Add `spec.md`, `research.md`, `data-model.md`, `architecture.yaml`, `plan.md`, `tasks.md`, `evidence.md`, `contracts/`, `checklists/`, and `decisions/`.
 - [ ] Add the required FR and SC traceability fields to the feature templates.
 - [ ] Add a validation command that fails when a required artifact or contract schema is missing.
 - [ ] Record the initial architecture decision for the Rust workspace and adapter boundaries.
 
-**Acceptance:** a clean checkout contains the required SDD artifacts, the architecture manifest validates, and the feature can be reviewed without relying on undocumented decisions.
+**Acceptance:** a clean checkout contains the required SDD artifacts, `.specify/memory/constitution.md`, the project-local template overrides, and the extension configuration boundary. The architecture manifest validates, and the feature can be reviewed without relying on undocumented decisions.
 
 ## T001 — Create the Rust workspace
 
