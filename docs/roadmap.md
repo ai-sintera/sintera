@@ -19,10 +19,10 @@ execute -> verify -> learn -> validate -> promote
 | Release | Phases | Outcome |
 |---|---:|---|
 | `0.1` | 0–2 | Rust coordinator and dependency-aware task graph |
-| `0.2` | 3–4 | Local autonomous execution with leases and recovery |
+| `0.2` | 3–4.1 | Local execution, gateways, policy, and durable runtime |
 | `0.3` | 5–7 | SHA-pinned verification and SkillOpt skill promotion |
-| `0.4` | 8–9 | Canonical trajectories and FreeHand harness experiments |
-| `0.5` | 10–11 | Knowledge ingestion and learned evaluator |
+| `0.4` | 8–9 | Canonical trajectories, context intelligence, and FreeHand harness experiments |
+| `0.5` | 10–11.1 | Knowledge ingestion, agent registry, learned evaluator, and AgentOps |
 | `0.6` | 12 | Failure-driven benchmark growth |
 | `1.0` | 13 | Team runtime on one coordinator |
 | `2.0` | 14–15 | Distributed runners and enterprise hardening |
@@ -98,6 +98,39 @@ execute -> verify -> learn -> validate -> promote
 - one command completes a fixture repository task
 - output conforms to canonical trajectory schema
 
+## Phase 3.1. Model Gateway
+
+### Deliverables
+
+- unified provider interface
+- provider and model capability profiles
+- streaming and structured output contracts
+- function calling contract
+- cost, timeout, and fallback policy
+- local model adapter boundary
+
+### Exit criteria
+
+- the runtime can switch providers without changing coordinator logic
+- unsupported model capabilities fail before execution
+- model calls are recorded with provider, model, cost, and latency metadata
+
+## Phase 3.2. Tool Gateway and policy
+
+### Deliverables
+
+- tool registry and routing contract
+- MCP and native connector adapters
+- approval flow for sensitive actions
+- command, filesystem, network, and credential policy checks
+- tool timeout, retry, and audit events
+
+### Exit criteria
+
+- every tool call passes a policy decision before execution
+- denied actions produce an auditable reason
+- tool adapters cannot bypass worktree and credential boundaries
+
 ## Phase 4. Leases and recovery
 
 ### Deliverables
@@ -116,6 +149,21 @@ execute -> verify -> learn -> validate -> promote
 - restart leaves no dangling claim
 - cancellation releases active leases
 
+## Phase 4.1. Durable runtime
+
+### Deliverables
+
+- run and task checkpoints
+- resume after coordinator restart
+- event replay for recoverable state
+- retry and recovery policy records
+
+### Exit criteria
+
+- a paused run resumes from its last valid checkpoint
+- event replay reconstructs the same projection
+- cancellation terminates active sessions and releases leases
+
 ## Phase 5. Verification and provenance
 
 ### Deliverables
@@ -132,6 +180,22 @@ execute -> verify -> learn -> validate -> promote
 - every result references one candidate revision
 - stale evidence cannot be reused
 - failed checks block promotion
+
+## Phase 5.1. Observability and tracing
+
+### Deliverables
+
+- structured logs with correlation IDs
+- OpenTelemetry traces for runs, tasks, sessions, and tool calls
+- metrics for latency, cost, retries, failures, and queue depth
+- links from evidence bundles to logs and trace spans
+- local export and retention policy
+
+### Exit criteria
+
+- one run can be reconstructed from logs, traces, metrics, and evidence
+- every external call has a correlation ID and duration
+- observability data contains no credentials or unredacted secrets
 
 ## Phase 6. Skill Registry
 
@@ -184,6 +248,23 @@ execute -> verify -> learn -> validate -> promote
 - multiple providers produce one canonical schema
 - extraction output is hashable and reproducible
 
+## Phase 8.1. Context intelligence and memory
+
+### Deliverables
+
+- context assembly and compaction contracts
+- semantic and procedural memory interfaces
+- memory lifecycle and reset policy
+- provenance-linked memory entries
+- versioned handoff artifacts
+- memory snapshot and restore tests
+
+### Exit criteria
+
+- context assembly is deterministic for a fixed run state
+- memory entries retain provenance and access policy
+- handoff artifacts can resume work in another session
+
 ## Phase 9. FreeHand harness
 
 ### Deliverables
@@ -217,6 +298,22 @@ execute -> verify -> learn -> validate -> promote
 - runbook becomes a reviewed seed skill
 - every generated section links to source material
 
+## Phase 10.1. Agent registry and A2A
+
+### Deliverables
+
+- agent registry and agent-card contract
+- declared capabilities, tools, models, and health status
+- agent-to-agent handoff protocol
+- delegation and remote invocation policy
+- local registry implementation
+
+### Exit criteria
+
+- a task is assigned only to an agent with declared capabilities
+- an agent handoff preserves run, task, and evidence identity
+- unavailable agents fail with a visible placement reason
+
 ## Phase 11. EvalOpt evaluator evolution
 
 ### Deliverables
@@ -232,6 +329,23 @@ execute -> verify -> learn -> validate -> promote
 
 - evolved evaluator improves held-out agreement
 - deterministic checks remain mandatory
+
+## Phase 11.1. AgentOps
+
+### Deliverables
+
+- versioning for prompts, skills, evaluators, and policies
+- CI/CD workflow for candidate validation and promotion
+- approval and rollback workflow
+- production run monitoring and SLO definitions
+- cost and concurrency budgets
+- governance and audit reports
+
+### Exit criteria
+
+- every promoted artifact has an approval and evidence record
+- a failed rollout automatically stops further promotion
+- the previous accepted artifact can be restored
 
 ## Phase 12. EnvOpt benchmark generation
 
@@ -321,14 +435,16 @@ execute -> verify -> learn -> validate -> promote
 ## Dependencies
 
 ```text
-0 -> 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9
-8 -> 10
-8 -> 11
+0 -> 1 -> 2 -> 3 -> 3.1 -> 3.2 -> 4 -> 4.1 -> 5 -> 5.1 -> 6 -> 7 -> 8 -> 8.1 -> 9
+8.1 -> 10
+10 -> 10.1
+8.1 -> 11
+7 + 11 -> 11.1
 4 -> 12
-7 + 11 -> 13
+7 + 11 + 11.1 -> 13
 4 + 13 -> 14
 13 + 14 -> 15
-10 + 11 + 12 -> 16
+10 + 10.1 + 11 + 12 -> 16
 ```
 
 ## Common gate for every phase
