@@ -8,6 +8,9 @@
 
 ## T000 — Initialize the repository with the Sintera Spec-Driven workflow
 
+- [ ] Install the pinned Spec Kit CLI as a development tool using `uv tool install specify-cli` or the repository bootstrap equivalent.
+- [ ] Record the selected Spec Kit version and agent integration in the repository bootstrap documentation.
+- [ ] Run `specify init . --integration <agent>` and commit the generated `.specify/` project artifacts.
 - [ ] Create `docs/constitution.md` with the runtime, contract, security, evidence, and rollback principles from `docs/sdd.md`.
 - [ ] Create the complete feature directory under `specs/001-mvp/`.
 - [ ] Add `spec.md`, `research.md`, `data-model.md`, `architecture.yaml`, `plan.md`, `tasks.md`, `evidence.md`, `contracts/`, `checklists/`, and `decisions/`.
