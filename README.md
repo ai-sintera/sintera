@@ -2,6 +2,150 @@
 
 Sintera is a self-hosted Rust platform for verified agent-driven software delivery and versioned skill improvement.
 
+## Platform architecture
+
+The platform is organized around a policy-controlled agent kernel. External
+providers, tools, and optimization projects connect through versioned adapter
+contracts. Every run produces immutable evidence that can be inspected,
+replayed, and used by the skill promotion pipeline.
+
+```mermaid
+flowchart TB
+    classDef input fill:#e8f1ff,stroke:#3b82f6,color:#102a43
+    classDef gateway fill:#fff0db,stroke:#d97706,color:#4a2c0a
+    classDef kernel fill:#dcecff,stroke:#2563eb,color:#102a43
+    classDef plane fill:#e5f7ee,stroke:#16a34a,color:#123524
+    classDef verify fill:#fbe4ef,stroke:#db2777,color:#4a1027
+    classDef learn fill:#eee7ff,stroke:#7c3aed,color:#2e1065
+    classDef ops fill:#f3f4f6,stroke:#4b5563,color:#111827
+
+    subgraph triggers[Users and triggers]
+        cli[CLI]
+        api[Local API]
+        hooks[Repository events]
+        schedule[Scheduled runs]
+    end
+
+    subgraph models[Model Gateway]
+        profiles[Provider and model profiles]
+        providers[OpenAI-compatible and local providers]
+        capabilities[Streaming, tools, structured output]
+    end
+
+    subgraph security[Identity and policy]
+        identity[Run and agent identity]
+        policy[Policy engine]
+        secrets[Credential and network boundary]
+    end
+
+    subgraph tools[Tool Gateway]
+        registry[Tool registry and routing]
+        mcp[MCP and native connectors]
+        approvals[Approval, timeout, retry]
+    end
+
+    subgraph context[Context intelligence]
+        assembly[Context assembly and compaction]
+        memory[Procedural and semantic memory]
+        handoff[Versioned handoff artifacts]
+    end
+
+    subgraph kernel[Agent Kernel]
+        admission[Run admission]
+        planner[Planning and orchestration]
+        loop[Agent loop]
+        scheduler[Task graph and scheduler]
+        sessions[Run and session management]
+        control[Pause, resume, cancel, retry]
+    end
+
+    subgraph execution[Execution plane]
+        worktree[Isolated Git worktrees]
+        harness[Structured and FreeHand harnesses]
+        sandbox[Sandboxed commands and browser adapters]
+        leases[Leases, heartbeats, recovery]
+        artifacts[Artifact store]
+    end
+
+    subgraph world[External world]
+        repos[Repositories]
+        services[APIs and SaaS]
+        agents[External agents]
+    end
+
+    subgraph verify[Verification and evidence]
+        checks[Deterministic checks]
+        review[Independent review]
+        packs[Evaluator packs]
+        evidence[Immutable evidence bundles]
+        pin[Candidate SHA and artifact hashes]
+    end
+
+    subgraph learn[Skills and evaluation]
+        skillreg[Skill registry]
+        trajectories[Trajectory store]
+        skillopt[SkillOpt]
+        skilllens[SkillLens]
+        evalopt[EvalOpt and EnvOpt]
+        promotion[Held-out validation and promotion]
+    end
+
+    subgraph ops[Observability and AgentOps]
+        traces[Logs, traces, metrics]
+        audit[Audit and governance]
+        cicd[Validation, release, rollback]
+    end
+
+    triggers --> admission
+    models --> loop
+    security --> admission
+    security --> tools
+    tools --> loop
+    context --> loop
+    admission --> planner --> scheduler
+    scheduler --> sessions --> loop
+    loop --> worktree
+    loop --> tools
+    sessions --> leases
+    worktree --> harness --> sandbox
+    sandbox --> world
+    sandbox --> artifacts
+    sessions --> checks
+    artifacts --> verify
+    checks --> review --> packs --> evidence
+    pin --> evidence
+    loop --> trajectories
+    evidence --> skillreg
+    trajectories --> skilllens --> skillopt
+    skillopt --> promotion
+    evalopt --> promotion
+    promotion --> skillreg
+    kernel --> traces
+    execution --> traces
+    verify --> audit
+    learn --> cicd
+    cicd --> promotion
+
+    class cli,api,hooks,schedule input
+    class profiles,providers,capabilities gateway
+    class identity,policy,secrets gateway
+    class registry,mcp,approvals gateway
+    class assembly,memory,handoff plane
+    class admission,planner,loop,scheduler,sessions,control kernel
+    class worktree,harness,sandbox,leases,artifacts plane
+    class repos,services,agents input
+    class checks,review,packs,evidence,pin verify
+    class skillreg,trajectories,skillopt,skilllens,evalopt,promotion learn
+    class traces,audit,cicd ops
+```
+
+The execution path is intentionally evidence-first:
+
+```text
+trigger -> admit -> plan -> schedule -> execute -> verify -> record evidence
+                                                       -> validate skill -> promote or reject
+```
+
 ## Documentation
 
 - [Architecture](docs/architecture.md)
