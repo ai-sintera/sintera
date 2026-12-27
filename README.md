@@ -167,5 +167,6 @@ introduced by later tasks.
 - [Roadmap](docs/roadmap.md)
 - [Spec-Driven Development](docs/sdd.md)
 - [SDD Bootstrap and Validation](docs/sdd-bootstrap.md)
+- [Pull request CI](docs/ci.md)
 
 The repository currently contains compile-only runtime crate boundaries and versioned contracts. Runtime behavior is introduced in the roadmap order.

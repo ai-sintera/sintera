@@ -177,6 +177,8 @@ restores the previous accepted version.
 - Recovery exhaustion fails the affected run and preserves prior attempts for diagnosis.
 - Cancellation terminates active child processes and releases claims before reporting completion.
 - A failed publication or promotion leaves the previous accepted artifact active.
+- A missing, failed, or cancelled Rust or SDD pull request job MUST leave the aggregate required check
+  unsuccessful; an older revision's successful result MUST NOT satisfy the current pull request head.
 - Validation reports all detected artifact errors and exits nonzero; it never repairs files silently.
 
 ## Security requirements
@@ -186,6 +188,9 @@ restores the previous accepted version.
   policy; network access is denied by default for untrusted executors.
 - Optimizers and evaluators cannot access Rust storage, arbitrary repository paths, or credentials.
 - All artifacts that participate in verification or promotion have deterministic content hashes.
+- Pull request automation MUST NOT use provider credentials or privileged `pull_request_target`
+  execution; repository token permissions MUST be limited to reading content and publishing the test
+  check. Fork pull requests retain read-only execution.
 - Security tests cover denied paths, unknown schema versions, secret redaction, process timeout, and
   late-result rejection.
 

@@ -1,6 +1,6 @@
 # Evidence: Sintera MVP
 
-**Scope**: Executed T000 workflow bootstrap/validation and T001 Rust workspace checks
+**Scope**: Executed T000 workflow bootstrap/validation, T001 Rust workspace, and T002 pull request CI checks
 **Verification date**: 2026-12-27
 
 T001 adds executed compiler, workspace build, and compile-only smoke-test evidence. Runtime behavior,
@@ -125,6 +125,47 @@ integration, recovery, benchmark, and release evidence remains pending in `tasks
 - **Result**: Passed. No whitespace errors were reported. Status and file review found no credential
   files, local configuration, registry state, catalog caches, or virtual environment in the index.
 
+## T002 pull request CI verification
+
+### Test-first and local checks
+
+- **Test-first command before implementation**: `uv run --frozen --group sdd python -I -m unittest
+  discover -s tests -v` from the repository root.
+- **Result**: Expected failure. `PullRequestWorkflowTests.setUpClass` raised `FileNotFoundError` for the
+  not-yet-created `.github/workflows/ci.yml`, proving the new workflow tests did not pass vacuously.
+  An earlier invocation from the parent directory was rejected as an incorrect working directory and
+  was not counted as test-first evidence.
+
+- **Commands**: `docker run --rm --volume
+  /var/lib/bb/projects/ai-sintera/sintera:/repo:ro --workdir /repo rhysd/actionlint:1.7.12
+  .github/workflows/ci.yml`; final Python `unittest` discovery.
+- **Result**: Passed. actionlint 1.7.12 reported no workflow errors; the complete suite passed 22/22
+  tests, including all 16 Rust/SDD aggregate-result combinations and seven static workflow checks.
+
+- **Commands**: `cargo fmt --all --check`; `cargo clippy --workspace --all-targets --all-features
+  --locked -- -D warnings`; `cargo test --workspace --all-features --locked`.
+- **Result**: Passed on Rust 1.101.0. Formatting and Clippy reported no issues and all 8/8 compile-only
+  Rust smoke tests passed. These local results preceded the remote workflow run.
+
+- **Commands**: `./scripts/validate-sdd`; `uv lock --check`; `uv run --frozen --group sdd python -I -m
+  py_compile scripts/validate_sdd.py tests/test_validate_sdd.py tests/test_ci_workflow.py`; `bash -n
+  scripts/validate-sdd`; `git diff --check`.
+- **Result**: Passed. SDD validation checked 11 contracts, architecture, required artifacts, and FR/SC
+  traceability; the lock, Python, shell, and whitespace checks were clean.
+
+- **Clean export command**: Export the complete staged Git index into a new empty temporary directory,
+  select Rust 1.101.0 and `UV_PYTHON=3.11.14`, then run the Rust format/Clippy/test gates, `uv sync
+  --frozen --group sdd`, `uv lock --check`, SDD validation, full Python tests, and `specify integration
+  status`.
+- **Result**: Passed without the working-tree `target/` or `.venv`. uv downloaded CPython 3.11.14 and
+  installed 19 locked packages; all 8/8 Rust tests and 22/22 Python tests passed, 11 contracts and the
+  architecture validated, and Spec Kit reported zero modified, missing, or invalid managed files.
+
+### Remote pull request and merge enforcement
+
+- **Status**: Pending initial pull request run and ruleset configuration. No remote CI or enforcement
+  result is claimed by this checkpoint.
+
 ## Defects found and corrected during verification
 
 1. The first implementation run exposed a `TypeError` in required-file collection construction and a
@@ -133,6 +174,10 @@ integration, recovery, benchmark, and release evidence remains pending in `tasks
 2. Three added regression tests initially failed as intended: a duplicate FR, an unknown task FR, and
    an outside-repository symlink were accepted. Definition-aware FR/SC validation and path containment
    checks were added; all 15 tests then passed.
+3. The first T002 workflow-test run found two test defects: concurrency was looked up under `jobs`
+   instead of the workflow root, and the reporter assertion required a longer expression despite the
+   implementation's intentional `pullRequest` alias. The tests were corrected to assert the actual
+   structure and behavior; all 22 tests then passed. The workflow itself was unchanged by these fixes.
 
 ## Known limitations
 
@@ -146,14 +191,16 @@ integration, recovery, benchmark, and release evidence remains pending in `tasks
 - Static schema and architecture validation does not prove runtime behavior.
 - The T000 clean export test used the staged Git index and a new empty directory, not a second
   networked clone. The pinned Spec Kit installation itself was tested from its official remote source.
-- No GitHub Actions workflow exists yet; required pull request CI is T002 and release CI/CD is T003.
-  Local formatting, lint, and test success must not be reported as a passing CI pipeline.
+- T002 adds the pull request workflow and local regression evidence. Its initial checkpoint does not
+  claim a passing remote pipeline or active merge enforcement; the remote section above records the
+  actual results after publication. Release CI/CD remains assigned to T003.
 - An independent reviewer verdict for T000, T001, or the complete MVP has not been issued; this
   evidence is an implementing-agent self-check.
 
 ## Reviewer decision
 
-- **Verdict**: T000 and T001 local acceptance checks passed and the workspace change is ready for
-  maintainer/independent review; the MVP remains active and incomplete.
+- **Verdict**: T000 and T001 acceptance checks passed. T002 local implementation checks passed and the
+  change is ready for its pull request run; remote CI and ruleset verification remain pending at this
+  checkpoint. The MVP remains active and incomplete.
 - **Reviewer**: Implementing agent, self-check only
 - **Timestamp**: 2026-12-27 (UTC)

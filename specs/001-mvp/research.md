@@ -15,6 +15,10 @@
 | [jsonschema 4.26.0](https://pypi.org/project/jsonschema/4.26.0/) | exact Python package release | MIT | Validate JSON Schema 2020-12 documents and their valid and invalid examples. |
 | [openapi-spec-validator 0.7.2](https://pypi.org/project/openapi-spec-validator/0.7.2/) | exact Python package release | Apache-2.0 | Validate the OpenAPI 3.1 HTTP contract independently of the JSON instance contracts. |
 | [Rust 1.101.0](https://github.com/rust-lang/rust/releases/tag/1.101.0) | stable release commit `4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25`; channel date 2026-12-24 | MIT OR Apache-2.0 | Pin the T001 toolchain and MSRV to this exact stable release; install `rustfmt` and `clippy` through `rustup`. No Rust source is copied into Sintera. |
+| [actions/checkout v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1) | commit `3d3c42e5aac5ba805825da76410c181273ba90b1` | MIT | Check out the pull request merge revision with persisted credentials disabled. Pin the full commit in CI. |
+| [actions/github-script v9.0.0](https://github.com/actions/github-script/releases/tag/v9.0.0) | commit `3a2844b7e9c422d3c10d287c895573f7108da1b3` | MIT | Publish the captured `cargo test` outcome and log as a GitHub check without replacing the required test command or adding a second test runner. |
+| [astral-sh/setup-uv v10.4.2](https://github.com/astral-sh/setup-uv/releases/tag/v10.4.2) | commit `36300bab3f61b84e19f32b6bd26b7897f3c7e951` | MIT | Install uv 0.13.15 with required checksum verification, select Python 3.11.14, and cache locked Python downloads. |
+| [Swatinem/rust-cache v2.9.3](https://github.com/Swatinem/rust-cache/releases/tag/v2.9.3) | commit `d1527c8f67ef9af357290475d4af4b0fab8f12e0` | LGPL-3.0 | Cache Cargo registry data and `target/` build output after selecting the pinned Rust compiler; do not save failed-job output. |
 
 Python package license identifiers were read from the matching PyPI release metadata. Transitive
 versions and hashes are locked in `uv.lock`; no source from these projects is copied into Sintera.
@@ -87,6 +91,24 @@ versions and hashes are locked in `uv.lock`; no source from these projects is co
   only the eight workspace packages. Raising or lowering the toolchain/MSRV requires a reviewed change
   and repeated workspace checks.
 
+### D8. Fail closed through one aggregate pull request check
+
+- **Question**: How can all Rust and SDD gates run reproducibly and block merge without exposing
+  credentials to pull request code?
+- **Decision**: Use `pull_request` on GitHub-hosted Ubuntu 24.04, immutable full-commit Action
+  references, the committed Rust toolchain, uv 0.13.15/Python 3.11.14, `--locked`/`--frozen`
+  dependencies, and separate Rust and SDD jobs. A third `Required PR checks` job runs for every needs
+  result and succeeds only when both are `success`. The `main` ruleset requires that context. Capture
+  the exact `cargo test --workspace --all-features --locked` output and create a `Workspace test
+  results` check through the scoped GitHub token; do not introduce another test runner. Same-repository
+  failures to publish are fatal. Fork pull requests use the ordinary Rust job check and log because
+  GitHub deliberately makes their token read-only. Disable persisted checkout credentials and never
+  use `pull_request_target`.
+- **Consequence**: A failed or cancelled dependency cannot be hidden by skipped steps, the aggregate is
+  the single branch-protection context, and old test output cannot replace the required Rust command.
+  Cache keys include the lock/toolchain inputs and failed Cargo jobs do not save output. Reverting the
+  workflow requires coordinated removal or replacement of the required ruleset context.
+
 ## Data boundary changes
 
 T000 adds documentation and validation only; it creates no runtime database and stores no user
@@ -94,7 +116,10 @@ content. It defines future boundaries for runs, tasks, leases, events, trajector
 optimizer input/output, evaluator packs, HTTP, and CLI. Future runtime implementation must keep
 credentials outside those persisted contracts and stage optimizer data in an approved directory.
 T001 adds only empty Rust module boundaries and compile tests; it does not change those data
-boundaries or introduce a storage implementation.
+boundaries or introduce a storage implementation. T002 stores the captured cargo test log in a GitHub
+check, truncated to the service output limit, and uses the automatic scoped token only for that check.
+No provider credential is requested or read. Future tests must keep secrets out of stdout/stderr just as
+they must keep them out of other evidence.
 
 ## Expected failure modes and measurements
 
@@ -108,6 +133,8 @@ boundaries or introduce a storage implementation.
 | Candidate revision mismatch | Reject review, checks, and evidence | Verification fixture for SC-006 |
 | Secret in trajectory or optimizer input | Redact or reject before persistence | Canary fixture for SC-009 |
 | Regressed optimizer candidate | Reject without changing current skill | Held-out fixture for SC-008 |
+| Rust/SDD job fails or is cancelled | Aggregate required check fails and `main` rejects the result | All needs-result combinations in workflow tests plus live ruleset/PR inspection |
+| Fork cannot publish a custom check | Read-only Rust job remains authoritative; no privilege escalation | Workflow permission/fork-path inspection and documentation |
 
 No unresolved question blocks T000. Runtime library selection, provider configuration, benchmark
 contents, and concrete score thresholds belong to their later implementation tasks and cannot be

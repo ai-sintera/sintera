@@ -180,12 +180,18 @@ MVP verdict.
   - **FR**: FR-002, FR-020
   - **SC**: SC-002, SC-010
   - **Input**: T001 workspace and T000 validator
-  - **Paths**: `.github/workflows/ci.yml`
+  - **Paths**: `.github/workflows/ci.yml`, `tests/test_ci_workflow.py`, `docs/ci.md`,
+    `specs/001-mvp/architecture.yaml`, T002 evidence and documentation updates
   - **Depends on**: T001
-  - **Tests**: Pull request workflow executes format, lint, tests, contracts, and architecture checks
-  - **Acceptance**: `cargo fmt --check`, `cargo clippy --workspace --all-targets --all-features --
-    -D warnings`, `cargo test --workspace --all-features`, and `./scripts/validate-sdd` run with locked
-    dependencies and Cargo caches; a failure blocks the required check
+  - **Tests**: First run workflow regression tests without `.github/workflows/ci.yml` and record the
+    expected failure; then run YAML/actionlint and static workflow tests, simulate every aggregate-check
+    result combination, execute all local gates, and require a green pull request run. Inspect the `main`
+    ruleset for required context `Required PR checks`.
+  - **Acceptance**: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features
+    --locked -- -D warnings`, `cargo test --workspace --all-features --locked`, and
+    `./scripts/validate-sdd` run with locked dependencies and Cargo caches; Python regression tests and
+    `uv lock --check` also run. Every non-success Rust/SDD result fails `Required PR checks`, which is
+    required on `main`; test results are published as a GitHub check without provider credentials.
   - **Owner**: Implementer
   - **Evidence**: Pending
 
