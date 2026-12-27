@@ -3,7 +3,7 @@
 **Feature**: `001-mvp`
 **Input**: `spec.md`, `research.md`, `data-model.md`, `architecture.yaml`, `contracts/`, `plan.md`
 **Source of process**: `docs/sdd.md`
-**Status**: Active; T000 and T001 complete, delivery CI and later runtime tasks pending
+**Status**: Active; T000, T001, and T002 complete, release CI and later runtime tasks pending
 
 Every task has stable FR/SC references, exact write territory, dependencies, tests, acceptance, and an
 owner role. `[P]` marks disjoint work that can run in parallel after its dependencies complete.
@@ -176,7 +176,7 @@ MVP verdict.
   - **Owner**: Implementer
   - **Evidence**: Passed; see `evidence.md` T001 verification results
 
-- [ ] T002 Add required pull request CI
+- [x] T002 Add required pull request CI
   - **FR**: FR-002, FR-020
   - **SC**: SC-002, SC-010
   - **Input**: T001 workspace and T000 validator
@@ -193,7 +193,8 @@ MVP verdict.
     `uv lock --check` also run. Every non-success Rust/SDD result fails `Required PR checks`, which is
     required on `main`; test results are published as a GitHub check without provider credentials.
   - **Owner**: Implementer
-  - **Evidence**: Pending
+  - **Evidence**: Passed; see `evidence.md` T002 local results, initial failed-gate/merge-block proof,
+    and [PR run 52159109088](https://github.com/ai-sintera/sintera/actions/runs/52159109088)
 
 - [ ] T003 Add release CI/CD and rollback documentation
   - **FR**: FR-020, FR-021

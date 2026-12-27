@@ -173,11 +173,18 @@ integration, recovery, benchmark, and release evidence remains pending in `tasks
   activated with required context `Required PR checks` and `strict_required_status_checks_policy:
   true`. GitHub API readback confirmed the rule, and PR #21 reported `mergeStateStatus: BLOCKED` while
   the aggregate was failed. Existing rules and bypass actors were preserved.
-- **Remediation and final status**: The official uv 0.13.15 Linux x86_64 archive SHA-256
+- **Remediation**: The official uv 0.13.15 Linux x86_64 archive SHA-256
   `0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab` was added explicitly with a
   regression assertion and documentation. The downloaded official archive matched that hash. After the
-  fix, all local Rust/SDD/actionlint checks and 22/22 Python tests passed again. Final remote
-  verification is pending; the initial failure is not claimed as acceptance.
+  fix, all local Rust/SDD/actionlint checks and 22/22 Python tests passed again.
+- **Final implementation run**: [52159109088](https://github.com/ai-sintera/sintera/actions/runs/52159109088),
+  commit `0d477d379c921c0410bc68b2eab513fe293e18b5`.
+- **Result**: Passed. `Rust quality and tests`, `SDD contracts and architecture`, `Workspace test
+  results`, and `Required PR checks` were 4/4 successful. Every setup, cache, lock, format, lint, test,
+  validation, and publication step succeeded. PR #21 reported `mergeStateStatus: CLEAN`, and the active
+  ruleset readback still contained the strict required context. Subsequent Markdown-only evidence
+  updates remain subject to the same required workflow; this recorded green run is the implementation
+  acceptance result, not a claim that unexecuted future checks passed.
 
 ## Defects found and corrected during verification
 
@@ -194,7 +201,7 @@ integration, recovery, benchmark, and release evidence remains pending in `tasks
 4. The first remote SDD run rejected uv setup because the pinned Action had no bundled checksum for uv
    0.13.15. The official release SHA-256 was pinned explicitly and asserted in the workflow regression
    suite. The same run independently proved that a failed dependency fails the aggregate and that the
-   active `main` ruleset blocks the PR; final acceptance still requires a green rerun.
+   active `main` ruleset blocks the PR. The corrected implementation rerun then passed all four checks.
 
 ## Known limitations
 
@@ -208,16 +215,16 @@ integration, recovery, benchmark, and release evidence remains pending in `tasks
 - Static schema and architecture validation does not prove runtime behavior.
 - The T000 clean export test used the staged Git index and a new empty directory, not a second
   networked clone. The pinned Spec Kit installation itself was tested from its official remote source.
-- T002's first remote run failed at uv setup and is not acceptance. Active merge enforcement was
-  verified against that failure, and the local fix passed; the final remote rerun remains pending.
-  Release CI/CD remains assigned to T003.
-- An independent reviewer verdict for T000, T001, or the complete MVP has not been issued; this
+- T002's first remote run failed at uv setup and correctly blocked merge; the explicit checksum fix and
+  final implementation run passed all four PR checks with active enforcement. Release CI/CD remains
+  assigned to T003.
+- An independent reviewer verdict for T000, T001, T002, or the complete MVP has not been issued; this
   evidence is an implementing-agent self-check.
 
 ## Reviewer decision
 
-- **Verdict**: T000 and T001 acceptance checks passed. T002's initial remote failure correctly blocked
-  the PR; its checksum fix passed all local checks and is ready for the final remote rerun. Final T002
-  acceptance remains pending that result, and the MVP remains active and incomplete.
+- **Verdict**: T000, T001, and T002 acceptance checks passed. PR #21 is ready for
+  maintainer/independent review; no independent final verdict has been issued, and the MVP remains
+  active and incomplete.
 - **Reviewer**: Implementing agent, self-check only
 - **Timestamp**: 2026-12-27 (UTC)

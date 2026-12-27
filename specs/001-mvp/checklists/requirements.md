@@ -17,7 +17,7 @@
 ## Later implementation gates
 
 - [x] T001 workspace and compile-only crate smoke tests pass.
-- [ ] T002 required pull request CI passes and its aggregate context is enforced on `main`.
+- [x] T002 required pull request CI passes and its aggregate context is enforced on `main`.
 - [ ] T003 release gates pass.
 - [ ] T010 state transition and invalid transition tests pass.
 - [ ] T020 deterministic end-to-end fixture passes without provider credentials.
