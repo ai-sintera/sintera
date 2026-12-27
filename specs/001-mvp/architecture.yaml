@@ -1,0 +1,165 @@
+schemaVersion: 1
+feature: 001-mvp
+runtime:
+  coordinator: crates/coordinator/
+  storage: crates/storage/
+  artifactStore: artifacts/
+  worktreeRoot: .sintera/worktrees/
+  networkDefault: deny
+modules:
+  - path: .specify/
+    status: changed
+    purpose: Spec Kit project state, constitution, overrides, and extension configuration
+    mayImport: []
+  - path: scripts/validate_sdd.py
+    status: new
+    purpose: Validate required artifacts, contracts, examples, and manifest traceability
+    mayImport: []
+  - path: crates/domain/
+    status: new
+    purpose: Domain entities, state transitions, policy inputs, and stable error codes
+    mayImport: []
+  - path: crates/storage/
+    status: new
+    purpose: SQLite WAL events, projections, transactions, and artifact metadata
+    mayImport:
+      - crates/domain/
+  - path: crates/coordinator/
+    status: new
+    purpose: Admission, scheduling, leases, recovery, operator control, and gates
+    mayImport:
+      - crates/domain/
+      - crates/storage/
+  - path: crates/worktree/
+    status: new
+    purpose: Canonical isolated Git worktree lifecycle
+    mayImport:
+      - crates/domain/
+  - path: crates/providers/
+    status: new
+    purpose: Versioned provider adapters without runtime state ownership
+    mayImport:
+      - crates/domain/
+  - path: crates/harnesses/
+    status: new
+    purpose: Structured planner, worker, and reviewer execution contracts
+    mayImport:
+      - crates/domain/
+      - crates/providers/
+  - path: crates/runner/
+    status: new
+    purpose: Local task execution, process lifetime, heartbeat, and trajectory capture
+    mayImport:
+      - crates/domain/
+      - crates/storage/
+      - crates/worktree/
+      - crates/providers/
+      - crates/harnesses/
+  - path: crates/evaluator/
+    status: new
+    purpose: Independent checks and evaluator-pack execution against a pinned candidate
+    mayImport:
+      - crates/domain/
+      - crates/storage/
+  - path: crates/skills/
+    status: new
+    purpose: Immutable skill versions, experiments, promotion, and rollback
+    mayImport:
+      - crates/domain/
+      - crates/storage/
+  - path: crates/skillopt-adapter/
+    status: new
+    purpose: Bounded SkillOpt process integration through staged redacted files
+    mayImport:
+      - crates/domain/
+      - crates/storage/
+  - path: crates/api/
+    status: new
+    purpose: Local operator API and application commands
+    mayImport:
+      - crates/domain/
+      - crates/coordinator/
+      - crates/skills/
+  - path: crates/cli/
+    status: new
+    purpose: Operator CLI using the public application boundary
+    mayImport:
+      - crates/api/
+contracts:
+  - id: run.v1
+    kind: json-schema
+    status: new
+    path: specs/001-mvp/contracts/run.v1.json
+  - id: task.v1
+    kind: json-schema
+    status: new
+    path: specs/001-mvp/contracts/task.v1.json
+  - id: lease.v1
+    kind: json-schema
+    status: new
+    path: specs/001-mvp/contracts/lease.v1.json
+  - id: events.v1
+    kind: json-schema
+    status: new
+    path: specs/001-mvp/contracts/events.v1.json
+  - id: trajectory.v1
+    kind: json-schema
+    status: new
+    path: specs/001-mvp/contracts/trajectory.v1.json
+  - id: skill-manifest.v1
+    kind: json-schema
+    status: new
+    path: specs/001-mvp/contracts/skill-manifest.v1.json
+  - id: skillopt-input.v1
+    kind: json-schema
+    status: new
+    path: specs/001-mvp/contracts/skillopt-input.v1.json
+  - id: skillopt-output.v1
+    kind: json-schema
+    status: new
+    path: specs/001-mvp/contracts/skillopt-output.v1.json
+  - id: evaluator-pack.v1
+    kind: json-schema
+    status: new
+    path: specs/001-mvp/contracts/evaluator-pack.v1.json
+  - id: http.v1
+    kind: openapi-3.1
+    status: new
+    path: specs/001-mvp/contracts/http.yaml
+  - id: cli.v1
+    kind: cli-manifest
+    status: new
+    path: specs/001-mvp/contracts/cli.yaml
+requirements:
+  - FR-001
+  - FR-002
+  - FR-003
+  - FR-004
+  - FR-005
+  - FR-006
+  - FR-007
+  - FR-008
+  - FR-009
+  - FR-010
+  - FR-011
+  - FR-012
+  - FR-013
+  - FR-014
+  - FR-015
+  - FR-016
+  - FR-017
+  - FR-018
+  - FR-019
+  - FR-020
+  - FR-021
+successCriteria:
+  - SC-001
+  - SC-002
+  - SC-003
+  - SC-004
+  - SC-005
+  - SC-006
+  - SC-007
+  - SC-008
+  - SC-009
+  - SC-010

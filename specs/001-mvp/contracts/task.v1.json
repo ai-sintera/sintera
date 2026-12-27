@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:task:v1",
+  "title": "Sintera Task 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "run_id", "key", "description", "depends_on", "role", "state", "attempt", "lease_id", "claimed_by", "result_id"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "id": {"type": "string", "minLength": 1},
+    "run_id": {"type": "string", "minLength": 1},
+    "key": {"type": "string", "pattern": "^[a-z0-9][a-z0-9.-]*$"},
+    "description": {"type": "string", "minLength": 1},
+    "depends_on": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9.-]*$"}},
+    "role": {"enum": ["planner", "worker", "reviewer", "evaluator"]},
+    "state": {"enum": ["pending", "ready", "leased", "running", "retry_wait", "succeeded", "failed", "blocked", "cancelled"]},
+    "attempt": {"type": "integer", "minimum": 0},
+    "lease_id": {"type": ["string", "null"], "minLength": 1},
+    "claimed_by": {"type": ["string", "null"], "minLength": 1},
+    "result_id": {"type": ["string", "null"], "minLength": 1}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "id": "task-001",
+    "run_id": "run-001",
+    "key": "implement-fix",
+    "description": "Implement the fixture correction",
+    "depends_on": ["plan-fix"],
+    "role": "worker",
+    "state": "succeeded",
+    "attempt": 1,
+    "lease_id": "lease-001",
+    "claimed_by": "session-001",
+    "result_id": "result-001"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera coordinator",
+    "consumers": ["Sintera scheduler", "Sintera runner", "Sintera CLI"],
+    "compatibility": "1.x consumers may accept additive optional fields; unsupported major versions fail closed.",
+    "hashRule": "Hash canonical JSON with SHA-256 when the task is included in an evidence artifact.",
+    "invalidExamples": [{"schema_version": "1.0", "id": "task-002"}]
+  }
+}

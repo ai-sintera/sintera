@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:skill-manifest:v1",
+  "title": "Sintera Skill Version Manifest 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "skill_id", "version_id", "version", "content_hash", "parent_version_id", "status", "created_at"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "skill_id": {"type": "string", "minLength": 1},
+    "version_id": {"type": "string", "minLength": 1},
+    "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][a-zA-Z0-9.-]+)?$"},
+    "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "parent_version_id": {"type": ["string", "null"], "minLength": 1},
+    "status": {"enum": ["candidate", "accepted", "rejected", "superseded"]},
+    "created_at": {"type": "string", "format": "date-time"}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "skill_id": "skill-001",
+    "version_id": "skill-version-001",
+    "version": "0.1.0",
+    "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "parent_version_id": null,
+    "status": "accepted",
+    "created_at": "2026-12-27T00:00:00Z"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera Skill Registry",
+    "consumers": ["Sintera runner", "Sintera SkillOpt adapter", "Sintera CLI"],
+    "compatibility": "Version content is immutable; additive manifest metadata requires the same major schema version.",
+    "hashRule": "content_hash is SHA-256 over the exact skill content bytes, not over this manifest.",
+    "invalidExamples": [{"schema_version": "1.0", "skill_id": "skill-001", "status": "promoted"}]
+  }
+}

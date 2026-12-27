@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:trajectory:v1",
+  "title": "Sintera Canonical Trajectory 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "run_id", "task_id", "session_id", "attempt", "provider", "model", "harness", "candidate_revision", "started_at", "ended_at", "messages", "artifacts", "redactions", "content_hash"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "id": {"type": "string", "minLength": 1},
+    "run_id": {"type": "string", "minLength": 1},
+    "task_id": {"type": "string", "minLength": 1},
+    "session_id": {"type": "string", "minLength": 1},
+    "attempt": {"type": "integer", "minimum": 1},
+    "provider": {"type": "string", "minLength": 1},
+    "model": {"type": "string", "minLength": 1},
+    "harness": {"enum": ["structured", "freehand"]},
+    "candidate_revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+    "started_at": {"type": "string", "format": "date-time"},
+    "ended_at": {"type": "string", "format": "date-time"},
+    "messages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["role", "content", "timestamp"],
+        "properties": {
+          "role": {"enum": ["system", "user", "assistant", "tool"]},
+          "content": {"type": "string"},
+          "timestamp": {"type": "string", "format": "date-time"},
+          "tool_call_id": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1},
+          "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+        }
+      }
+    },
+    "redactions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["rule", "count"],
+        "properties": {
+          "rule": {"type": "string", "minLength": 1},
+          "count": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
+    "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "id": "trajectory-001",
+    "run_id": "run-001",
+    "task_id": "task-001",
+    "session_id": "session-001",
+    "attempt": 1,
+    "provider": "deterministic-fixture",
+    "model": "fixture-v1",
+    "harness": "structured",
+    "candidate_revision": "abcdef0123456789abcdef0123456789abcdef01",
+    "started_at": "2026-12-27T00:00:10Z",
+    "ended_at": "2026-12-27T00:00:30Z",
+    "messages": [{"role": "assistant", "content": "Updated the fixture.", "timestamp": "2026-12-27T00:00:20Z"}],
+    "artifacts": [{"path": "patch.diff", "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}],
+    "redactions": [{"rule": "credential-canary", "count": 1}],
+    "content_hash": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera runner normalizer",
+    "consumers": ["Sintera evidence store", "Sintera skill evaluation adapter"],
+    "compatibility": "Providers normalize to 1.0; unknown majors are rejected before persistence or optimization.",
+    "hashRule": "content_hash is SHA-256 over canonical trajectory content excluding content_hash.",
+    "invalidExamples": [{"schema_version": "1.0", "id": "trajectory-002", "harness": "unrestricted"}]
+  }
+}

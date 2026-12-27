@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:lease:v1",
+  "title": "Sintera Lease 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "task_id", "session_id", "generation", "expires_at", "released_at", "release_reason"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "id": {"type": "string", "minLength": 1},
+    "task_id": {"type": "string", "minLength": 1},
+    "session_id": {"type": "string", "minLength": 1},
+    "generation": {"type": "integer", "minimum": 1},
+    "expires_at": {"type": "string", "format": "date-time"},
+    "released_at": {"type": ["string", "null"], "format": "date-time"},
+    "release_reason": {"type": ["string", "null"], "enum": ["completed", "cancelled", "stale", "failed", null]}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "id": "lease-001",
+    "task_id": "task-001",
+    "session_id": "session-001",
+    "generation": 1,
+    "expires_at": "2026-12-27T00:05:00Z",
+    "released_at": null,
+    "release_reason": null
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera coordinator",
+    "consumers": ["Sintera runner", "Sintera recovery worker"],
+    "compatibility": "1.x consumers may accept additive optional fields; unsupported major versions fail closed.",
+    "hashRule": "Lease events, rather than mutable expiry snapshots, are hashed in the append-only event chain.",
+    "invalidExamples": [{"schema_version": "1.0", "id": "lease-002", "generation": 0}]
+  }
+}
