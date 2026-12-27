@@ -15,6 +15,10 @@ modules:
     status: new
     purpose: Validate required artifacts, contracts, examples, and manifest traceability
     mayImport: []
+  - path: .github/workflows/ci.yml
+    status: new
+    purpose: Fail closed pull request formatting, lint, test, contract, and architecture gates
+    mayImport: []
   - path: crates/domain/
     status: new
     purpose: Domain entities, state transitions, policy inputs, and stable error codes

@@ -1,6 +1,6 @@
 # Evidence: Sintera MVP
 
-**Scope**: Executed T000 workflow bootstrap/validation and T001 Rust workspace checks
+**Scope**: Executed T000 workflow bootstrap/validation, T001 Rust workspace, and T002 pull request CI checks
 **Verification date**: 2026-12-27
 
 T001 adds executed compiler, workspace build, and compile-only smoke-test evidence. Runtime behavior,
@@ -125,6 +125,67 @@ integration, recovery, benchmark, and release evidence remains pending in `tasks
 - **Result**: Passed. No whitespace errors were reported. Status and file review found no credential
   files, local configuration, registry state, catalog caches, or virtual environment in the index.
 
+## T002 pull request CI verification
+
+### Test-first and local checks
+
+- **Test-first command before implementation**: `uv run --frozen --group sdd python -I -m unittest
+  discover -s tests -v` from the repository root.
+- **Result**: Expected failure. `PullRequestWorkflowTests.setUpClass` raised `FileNotFoundError` for the
+  not-yet-created `.github/workflows/ci.yml`, proving the new workflow tests did not pass vacuously.
+  An earlier invocation from the parent directory was rejected as an incorrect working directory and
+  was not counted as test-first evidence.
+
+- **Commands**: `docker run --rm --volume
+  /var/lib/bb/projects/ai-sintera/sintera:/repo:ro --workdir /repo rhysd/actionlint:1.7.12
+  .github/workflows/ci.yml`; final Python `unittest` discovery.
+- **Result**: Passed. actionlint 1.7.12 reported no workflow errors; the complete suite passed 22/22
+  tests, including all 16 Rust/SDD aggregate-result combinations and seven static workflow checks.
+
+- **Commands**: `cargo fmt --all --check`; `cargo clippy --workspace --all-targets --all-features
+  --locked -- -D warnings`; `cargo test --workspace --all-features --locked`.
+- **Result**: Passed on Rust 1.101.0. Formatting and Clippy reported no issues and all 8/8 compile-only
+  Rust smoke tests passed. These local results preceded the remote workflow run.
+
+- **Commands**: `./scripts/validate-sdd`; `uv lock --check`; `uv run --frozen --group sdd python -I -m
+  py_compile scripts/validate_sdd.py tests/test_validate_sdd.py tests/test_ci_workflow.py`; `bash -n
+  scripts/validate-sdd`; `git diff --check`.
+- **Result**: Passed. SDD validation checked 11 contracts, architecture, required artifacts, and FR/SC
+  traceability; the lock, Python, shell, and whitespace checks were clean.
+
+- **Clean export command**: Export the complete staged Git index into a new empty temporary directory,
+  select Rust 1.101.0 and `UV_PYTHON=3.11.14`, then run the Rust format/Clippy/test gates, `uv sync
+  --frozen --group sdd`, `uv lock --check`, SDD validation, full Python tests, and `specify integration
+  status`.
+- **Result**: Passed without the working-tree `target/` or `.venv`. uv downloaded CPython 3.11.14 and
+  installed 19 locked packages; all 8/8 Rust tests and 22/22 Python tests passed, 11 contracts and the
+  architecture validated, and Spec Kit reported zero modified, missing, or invalid managed files.
+
+### Remote pull request and merge enforcement
+
+- **Initial pull request**: [#21](https://github.com/ai-sintera/sintera/pull/21), commit `0c139e7`,
+  [run 52158516251](https://github.com/ai-sintera/sintera/actions/runs/52158516251).
+- **Result**: Failed, revealing a T002 setup defect. Rust formatting, Clippy, all 8/8 tests, and the
+  `Workspace test results` GitHub check passed. The SDD job stopped in `setup-uv`: Action 10.4.2 has no
+  bundled checksum for uv 0.13.15. `Required PR checks` correctly failed with `Rust job: success` and
+  `SDD job: failure`; this is executed fail-closed evidence, not a passing final pipeline.
+- **Merge enforcement**: Ruleset [main](https://github.com/ai-sintera/sintera/rules/30556596) was
+  activated with required context `Required PR checks` and `strict_required_status_checks_policy:
+  true`. GitHub API readback confirmed the rule, and PR #21 reported `mergeStateStatus: BLOCKED` while
+  the aggregate was failed. Existing rules and bypass actors were preserved.
+- **Remediation**: The official uv 0.13.15 Linux x86_64 archive SHA-256
+  `0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab` was added explicitly with a
+  regression assertion and documentation. The downloaded official archive matched that hash. After the
+  fix, all local Rust/SDD/actionlint checks and 22/22 Python tests passed again.
+- **Final implementation run**: [52159109088](https://github.com/ai-sintera/sintera/actions/runs/52159109088),
+  commit `0d477d379c921c0410bc68b2eab513fe293e18b5`.
+- **Result**: Passed. `Rust quality and tests`, `SDD contracts and architecture`, `Workspace test
+  results`, and `Required PR checks` were 4/4 successful. Every setup, cache, lock, format, lint, test,
+  validation, and publication step succeeded. PR #21 reported `mergeStateStatus: CLEAN`, and the active
+  ruleset readback still contained the strict required context. Subsequent Markdown-only evidence
+  updates remain subject to the same required workflow; this recorded green run is the implementation
+  acceptance result, not a claim that unexecuted future checks passed.
+
 ## Defects found and corrected during verification
 
 1. The first implementation run exposed a `TypeError` in required-file collection construction and a
@@ -133,6 +194,14 @@ integration, recovery, benchmark, and release evidence remains pending in `tasks
 2. Three added regression tests initially failed as intended: a duplicate FR, an unknown task FR, and
    an outside-repository symlink were accepted. Definition-aware FR/SC validation and path containment
    checks were added; all 15 tests then passed.
+3. The first T002 workflow-test run found two test defects: concurrency was looked up under `jobs`
+   instead of the workflow root, and the reporter assertion required a longer expression despite the
+   implementation's intentional `pullRequest` alias. The tests were corrected to assert the actual
+   structure and behavior; all 22 tests then passed. The workflow itself was unchanged by these fixes.
+4. The first remote SDD run rejected uv setup because the pinned Action had no bundled checksum for uv
+   0.13.15. The official release SHA-256 was pinned explicitly and asserted in the workflow regression
+   suite. The same run independently proved that a failed dependency fails the aggregate and that the
+   active `main` ruleset blocks the PR. The corrected implementation rerun then passed all four checks.
 
 ## Known limitations
 
@@ -146,14 +215,16 @@ integration, recovery, benchmark, and release evidence remains pending in `tasks
 - Static schema and architecture validation does not prove runtime behavior.
 - The T000 clean export test used the staged Git index and a new empty directory, not a second
   networked clone. The pinned Spec Kit installation itself was tested from its official remote source.
-- No GitHub Actions workflow exists yet; required pull request CI is T002 and release CI/CD is T003.
-  Local formatting, lint, and test success must not be reported as a passing CI pipeline.
-- An independent reviewer verdict for T000, T001, or the complete MVP has not been issued; this
+- T002's first remote run failed at uv setup and correctly blocked merge; the explicit checksum fix and
+  final implementation run passed all four PR checks with active enforcement. Release CI/CD remains
+  assigned to T003.
+- An independent reviewer verdict for T000, T001, T002, or the complete MVP has not been issued; this
   evidence is an implementing-agent self-check.
 
 ## Reviewer decision
 
-- **Verdict**: T000 and T001 local acceptance checks passed and the workspace change is ready for
-  maintainer/independent review; the MVP remains active and incomplete.
+- **Verdict**: T000, T001, and T002 acceptance checks passed. PR #21 is ready for
+  maintainer/independent review; no independent final verdict has been issued, and the MVP remains
+  active and incomplete.
 - **Reviewer**: Implementing agent, self-check only
 - **Timestamp**: 2026-12-27 (UTC)

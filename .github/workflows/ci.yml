@@ -1,0 +1,147 @@
+name: Pull Request CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pull-request-ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust quality and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal --component clippy,rustfmt
+          rustup default 1.101.0
+          rustc --version
+          cargo --version
+
+      - name: Cache Cargo dependencies and build output
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-targets: "true"
+          cache-workspace-crates: "true"
+          cache-on-failure: "false"
+          cache-bin: "false"
+
+      - name: Check formatting
+        run: cargo fmt --all --check
+
+      - name: Lint all targets and features
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+      - name: Run workspace tests
+        id: cargo_test
+        continue-on-error: true
+        env:
+          CARGO_TERM_COLOR: never
+        run: |
+          set -o pipefail
+          cargo test --workspace --all-features --locked 2>&1 | tee "${RUNNER_TEMP}/cargo-test.log"
+
+      - name: Publish test results as a GitHub check
+        id: publish_test_check
+        if: ${{ always() && steps.cargo_test.outcome != '' }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          TEST_OUTCOME: ${{ steps.cargo_test.outcome }}
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const pullRequest = context.payload.pull_request;
+            const logPath = path.join(process.env.RUNNER_TEMP, 'cargo-test.log');
+            const log = fs.existsSync(logPath)
+              ? fs.readFileSync(logPath, 'utf8')
+              : 'No cargo test log was produced.';
+            const conclusion = process.env.TEST_OUTCOME === 'success' ? 'success' : 'failure';
+            const summary = conclusion === 'success'
+              ? '`cargo test --workspace --all-features --locked` passed.'
+              : '`cargo test --workspace --all-features --locked` failed; inspect the log and Rust job.';
+
+            if (pullRequest.head.repo.full_name !== `${context.repo.owner}/${context.repo.repo}`) {
+              core.info('Fork pull request: the read-only Rust job and its complete log are the test report.');
+              return;
+            }
+
+            await github.rest.checks.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              name: 'Workspace test results',
+              head_sha: pullRequest.head.sha,
+              status: 'completed',
+              conclusion,
+              output: {
+                title: conclusion === 'success' ? 'Workspace tests passed' : 'Workspace tests failed',
+                summary,
+                text: log.slice(-60000),
+              },
+            });
+
+      - name: Propagate the cargo test result
+        id: propagate_test_result
+        if: ${{ steps.cargo_test.outcome != '' && steps.cargo_test.outcome != 'success' }}
+        run: exit 1
+
+  sdd:
+    name: SDD contracts and architecture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pinned uv and Python
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.15"
+          python-version: "3.11.14"
+          require-checksums: "true"
+          checksum: "0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab"
+          enable-cache: "true"
+          cache-dependency-glob: uv.lock
+
+      - name: Check the dependency lock
+        run: uv lock --check
+
+      - name: Validate contracts and architecture
+        run: ./scripts/validate-sdd
+
+      - name: Run SDD and workflow regression tests
+        run: uv run --frozen --group sdd python -I -m unittest discover -s tests -v
+
+  required:
+    name: Required PR checks
+    if: always()
+    needs: [rust, sdd]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless every required job succeeded
+        env:
+          RUST_RESULT: ${{ needs.rust.result }}
+          SDD_RESULT: ${{ needs.sdd.result }}
+        run: |
+          printf '%s\n' "Rust job: ${RUST_RESULT}" "SDD job: ${SDD_RESULT}"
+          if [[ "${RUST_RESULT}" != "success" || "${SDD_RESULT}" != "success" ]]; then
+            printf '%s\n' 'At least one required job did not succeed.'
+            exit 1
+          fi

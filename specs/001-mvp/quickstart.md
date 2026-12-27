@@ -56,7 +56,14 @@ uv run --frozen --group sdd python -I -m unittest discover -s tests -v
 
 The tests operate on temporary copies. They prove that missing required artifacts, missing or invalid
 contract schemas, bad examples, unknown architecture imports, and FR/SC drift return validation
-errors without modifying the checkout.
+errors without modifying the checkout. The same suite also checks the pull request workflow's required
+commands, immutable Action revisions, cache settings, permissions, and fail-closed aggregate result.
+
+## Reproduce pull request CI locally
+
+Run the exact Rust and SDD gates documented in [Pull request CI](../../docs/ci.md) before opening a
+pull request. GitHub publishes the final `Required PR checks` result and the separate workspace test
+report; local success is not a substitute for those remote checks.
 
 ## Review the feature
 
