@@ -1,6 +1,7 @@
 .venv/
 __pycache__/
 *.py[cod]
+/target/
 
 # Spec Kit installation state, downloaded catalogs, backups, and local preset state.
 .specify/extensions/.cache/

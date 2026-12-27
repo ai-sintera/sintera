@@ -3,7 +3,7 @@
 **Feature**: `001-mvp`
 **Input**: `spec.md`, `research.md`, `data-model.md`, `architecture.yaml`, `contracts/`, `plan.md`
 **Source of process**: `docs/sdd.md`
-**Status**: Active; T000 complete, all runtime tasks pending
+**Status**: Active; T000 and T001 complete, delivery CI and later runtime tasks pending
 
 Every task has stable FR/SC references, exact write territory, dependencies, tests, acceptance, and an
 owner role. `[P]` marks disjoint work that can run in parallel after its dependencies complete.
@@ -162,7 +162,7 @@ MVP verdict.
 
 ## Phase 2: Foundational workspace and delivery gates
 
-- [ ] T001 Create the Rust workspace and compile-only crate smoke tests
+- [x] T001 Create the Rust workspace and compile-only crate smoke tests
   - **FR**: FR-004, FR-020
   - **SC**: SC-004
   - **Input**: ADR-001 and `architecture.yaml`
@@ -174,7 +174,7 @@ MVP verdict.
   - **Acceptance**: `cargo check --workspace` passes on a clean checkout and the selected stable Rust
     toolchain/MSRV is recorded
   - **Owner**: Implementer
-  - **Evidence**: Pending
+  - **Evidence**: Passed; see `evidence.md` T001 verification results
 
 - [ ] T002 Add required pull request CI
   - **FR**: FR-002, FR-020
@@ -339,7 +339,7 @@ adapter and held-out evidence, not static schema validation alone.
 | FR-001 | SC-001 | T000.1–T000.2, T000.5 | Version, integration status, clean bootstrap | Passed; see `evidence.md` |
 | FR-002 | SC-001, SC-002 | T000.6–T000.9 | Required paths and negative validation tests | Passed; see `evidence.md` |
 | FR-003 | SC-003 | T000.3–T000.4, T000.6–T000.9 | FR/SC cross-artifact comparison and review | Passed; see `evidence.md` |
-| FR-004 | SC-004 | T000.10, T001 | Manifest imports and `cargo check --workspace` | Pending |
+| FR-004 | SC-004 | T000.10, T001 | Manifest imports and `cargo check --workspace`; deterministic fixture in T020 | T001 workspace passed; SC-004 fixture pending |
 | FR-005 | SC-004 | T010, T020 | Deterministic end-to-end fixture | Pending |
 | FR-006 | SC-004 | T010, T020 | Cycle, duplicate, dependency, and concurrency tests | Pending |
 | FR-007 | SC-004, SC-009 | T020 | Worktree isolation and provider/harness contract tests | Pending |
@@ -355,7 +355,7 @@ adapter and held-out evidence, not static schema validation alone.
 | FR-017 | SC-008 | T040.2 | Malformed, unknown, oversized, traversal, and timeout fixtures | Pending |
 | FR-018 | SC-008 | T040.3 | Baseline and held-out improving/regressed fixtures | Pending |
 | FR-019 | SC-008 | T040.3 | Exact-hash rollback fixture | Pending |
-| FR-020 | SC-002, SC-010 | T000.9, T002, T003 | Required local and PR/release gate results | Pending |
+| FR-020 | SC-002, SC-010 | T000.9, T001, T002, T003 | Required local, workspace, PR, and release gate results | T000/T001 local checks passed; PR CI and release pending |
 | FR-021 | SC-010 | T003 | Repeated source build, checksum comparison, failed-gate rehearsal | Pending |
 
 ## Dependencies and parallel opportunities

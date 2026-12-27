@@ -1,13 +1,14 @@
-# Quickstart: Sintera SDD Bootstrap
+# Quickstart: Sintera Development
 
-This quickstart covers the T000 development workflow only. The Rust runtime and the `sintera run`
-command are introduced by later tasks and are not yet available.
+This quickstart covers the T000 development workflow and the T001 compile-only Rust workspace. The
+runtime behavior and the `sintera run` command are introduced by later tasks and are not yet available.
 
 ## Prerequisites
 
 - Git
 - `uv` (tested with 0.13.15)
 - Python 3.11 or newer, installable through `uv`
+- `rustup`, used to install the exact toolchain committed in `rust-toolchain.toml`
 
 ## Prepare a clean checkout
 
@@ -28,6 +29,24 @@ Expected results:
 
 Do not rerun `specify init` on an initialized checkout. The generated project state and local template
 overrides are already committed.
+
+## Check the Rust workspace
+
+The workspace is pinned to stable Rust 1.101.0, which is also its MSRV. With `rustup` installed, the
+committed `rust-toolchain.toml` selects that compiler and installs the `rustfmt` and `clippy`
+components when a Cargo command needs them.
+
+```bash
+rustup show active-toolchain
+cargo check --workspace --locked
+cargo test --workspace --locked
+```
+
+Expected results:
+
+- `rustup show active-toolchain` reports `1.101.0` for the host platform.
+- Cargo checks all eight initial crates without updating `Cargo.lock`.
+- All eight compile-only smoke tests pass. No runtime fixture or provider behavior is executed.
 
 ## Run negative validation tests
 
