@@ -1,0 +1,4 @@
+# T003 release policy. The workspace version and Git tag remain authoritative.
+package = "sintera-cli"
+binary = "sintera"
+target = "x86_64-unknown-linux-gnu"

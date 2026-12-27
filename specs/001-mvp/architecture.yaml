@@ -16,8 +16,16 @@ modules:
     purpose: Validate required artifacts, contracts, examples, and manifest traceability
     mayImport: []
   - path: .github/workflows/ci.yml
+    status: changed
+    purpose: Reusable fail-closed formatting, lint, test, contract, and architecture gates
+    mayImport: []
+  - path: .github/workflows/release.yml
     status: new
-    purpose: Fail closed pull request formatting, lint, test, contract, and architecture gates
+    purpose: Gate reproducible tagged artifacts and publication on the reusable quality workflow
+    mayImport: []
+  - path: scripts/release.py
+    status: new
+    purpose: Validate release identity and build deterministic CLI artifacts without registry credentials
     mayImport: []
   - path: crates/domain/
     status: new

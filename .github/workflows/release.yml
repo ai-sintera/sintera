@@ -1,0 +1,176 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  quality:
+    name: Required release checks
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      checks: write
+
+  release:
+    name: Reproducible binary and gated publication
+    needs: [quality]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+      SOURCE_REVISION: ${{ github.sha }}
+      RELEASE_DIR: /tmp/sintera-release-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Check out the immutable tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup default 1.101.0
+          rustc --version
+          cargo --version
+
+      - name: Cache locked Cargo registry data only
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-targets: "false"
+          cache-workspace-crates: "true"
+          cache-on-failure: "false"
+          cache-bin: "false"
+
+      - name: Validate tag, source, version, and changelog
+        id: metadata
+        run: |
+          python3 scripts/release.py metadata \
+            --tag "${RELEASE_TAG}" \
+            --source "${SOURCE_REVISION}" \
+            --output "${GITHUB_OUTPUT}"
+
+      - name: Verify every crate package without credentials
+        id: package
+        run: cargo publish --workspace --dry-run --locked
+
+      - name: Rebuild and compare binary and archive checksums
+        id: rehearse
+        run: |
+          python3 scripts/release.py rehearse \
+            --tag "${{ steps.metadata.outputs.tag }}" \
+            --source "${{ steps.metadata.outputs.source_revision }}" \
+            --output "${RELEASE_DIR}"
+
+      - name: Inject the requested rehearsal gate failure
+        id: gate_failure
+        if: ${{ steps.metadata.outputs.gate_failure == 'true' }}
+        run: |
+          printf '%s\n' 'Intentional rehearsal failure: no publication step may run.'
+          exit 1
+
+      - name: Require the production crates registry credential
+        id: registry_preflight
+        if: ${{ steps.metadata.outputs.rehearsal == 'false' }}
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          test -n "${CARGO_REGISTRY_TOKEN:-}" || {
+            printf '%s\n' 'CARGO_REGISTRY_TOKEN is required; no release was created.'
+            exit 1
+          }
+
+      - name: Create a private draft and upload verified assets
+        id: draft
+        if: ${{ steps.metadata.outputs.rehearsal == 'false' }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const releaseDir = process.env.RELEASE_DIR;
+            const tag = process.env.RELEASE_TAG;
+            const assets = fs.readdirSync(releaseDir).filter((name) =>
+              name.startsWith('sintera-') ||
+              ['SHA256SUMS', 'SOURCE_REVISION', 'RELEASE_NOTES.md'].includes(name)
+            );
+            if (assets.length !== 5 || assets.filter((name) => name.startsWith('sintera-')).length !== 2) {
+              throw new Error(`Expected five verified release assets, found: ${assets.join(', ')}`);
+            }
+
+            let existing;
+            try {
+              existing = await github.rest.repos.getReleaseByTag({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                tag,
+              });
+            } catch (error) {
+              if (error.status !== 404) throw error;
+            }
+            if (existing) {
+              throw new Error(`Release ${tag} already exists; follow documented draft recovery.`);
+            }
+
+            const response = await github.rest.repos.createRelease({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              tag_name: tag,
+              target_commitish: process.env.SOURCE_REVISION,
+              name: tag,
+              body: fs.readFileSync(path.join(releaseDir, 'RELEASE_NOTES.md'), 'utf8'),
+              draft: true,
+              prerelease: false,
+              generate_release_notes: false,
+            });
+            const release = response.data;
+            for (const name of assets.sort()) {
+              const data = fs.readFileSync(path.join(releaseDir, name));
+              await github.rest.repos.uploadReleaseAsset({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                release_id: release.id,
+                name,
+                data,
+                headers: {
+                  'content-type': 'application/octet-stream',
+                  'content-length': data.length,
+                },
+              });
+            }
+            core.setOutput('release_id', String(release.id));
+            core.info(`Private draft ${release.id} created for ${tag}; crates must pass before publication.`);
+
+      - name: Publish the verified workspace crates
+        id: crates
+        if: ${{ steps.metadata.outputs.rehearsal == 'false' }}
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: cargo publish --workspace --locked --no-verify
+
+      - name: Make the draft public only after crates succeed
+        id: finalize
+        if: ${{ steps.metadata.outputs.rehearsal == 'false' }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            await github.rest.repos.updateRelease({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              release_id: Number('${{ steps.draft.outputs.release_id }}'),
+              draft: false,
+              prerelease: false,
+              make_latest: 'true',
+            });
+            core.info(`Published ${process.env.RELEASE_TAG} at ${process.env.SOURCE_REVISION}.`);

@@ -1,8 +1,11 @@
 # Pull request CI
 
 `.github/workflows/ci.yml` runs for opened, synchronized, reopened, and ready-for-review pull
-requests. A new head cancels the superseded run for that pull request. The workflow changes no runtime
-behavior and needs no provider credentials.
+requests. A new head cancels the superseded run for that pull request. T003 also exposes the same jobs
+through `workflow_call`; `.github/workflows/release.yml` invokes them before any tagged release build.
+A reusable invocation uses its run ID for concurrency and skips only the pull-request-specific custom
+test check because no pull request payload exists. All Rust, SDD, and aggregate gates still run. The
+workflow changes no runtime behavior and needs no provider credentials.
 
 ## Required checks
 

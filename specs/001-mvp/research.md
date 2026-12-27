@@ -1,7 +1,7 @@
 # Research: Sintera MVP Foundation
 
 **Date**: 2026-12-27
-**Scope**: T000 bootstrap, the contracts needed to review the MVP before runtime implementation, and the T001 Rust toolchain selection
+**Scope**: T000 bootstrap, the contracts needed to review the MVP before runtime implementation, the T001 Rust toolchain, T002 pull request gates, and T003 reproducible release delivery
 
 ## Source inventory
 
@@ -109,6 +109,32 @@ versions and hashes are locked in `uv.lock`; no source from these projects is co
   Cache keys include the lock/toolchain inputs and failed Cargo jobs do not save output. Reverting the
   workflow requires coordinated removal or replacement of the required ruleset context.
 
+### D9. Gate immutable tagged artifacts and two-stage publication
+
+- **Question**: How can the MVP rehearse a release without exposing a registry token or mistaking a
+  compile-only CLI for a completed runtime?
+- **Decision**: Support only `x86_64-unknown-linux-gnu` and the `sintera-cli` package's `sintera` binary
+  in `release.toml`. A production tag is exactly `v<Cargo workspace version>` on `origin/main`;
+  `v<version>-rehearsal.<n>` is non-publishing, and its optional `.gate-failure` suffix deliberately
+  fails after artifact verification. Make T002 CI reusable through `workflow_call`, but publish its
+  custom test check only for a real `pull_request` payload. After the aggregate passes, validate a clean
+  tag/source/changelog, run `cargo publish --workspace --dry-run --locked`, and build twice with Rust
+  1.101.0 into separate target directories. Set `SOURCE_DATE_EPOCH` from the source commit, disable
+  incremental output, strip debug data, remap workspace and Cargo home paths, and compare SHA-256 for
+  both raw binaries and deterministic USTAR/gzip archives. Production first verifies token presence,
+  uses the already pinned `actions/github-script` to create a private draft and upload the raw binary,
+  archive, `SHA256SUMS`, `SOURCE_REVISION`, and notes, then runs `cargo publish --workspace --locked
+  --no-verify`, and only then makes the draft public. `--no-verify` avoids running another crate build
+  with the registry credential because the dry-run already verified every package. No new Action or
+  package dependency is introduced.
+- **Consequence**: Quality failure, tag/version/revision mismatch, dirty source, package failure,
+  checksum mismatch, injected failure, missing token, or registry failure cannot produce a public
+  GitHub release. A registry failure can leave a private draft or partially uploaded immutable crate
+  versions; recovery must inspect that state rather than overwrite it. Rehearsals prove repeatability
+  and gate blocking but do not prove registry credentials, actual crate upload, or public rollback.
+  Rollback preserves tags/assets, demotes the faulty release and yanks only affected crate versions;
+  the previous accepted artifact remains the restoration source.
+
 ## Data boundary changes
 
 T000 adds documentation and validation only; it creates no runtime database and stores no user
@@ -119,7 +145,10 @@ T001 adds only empty Rust module boundaries and compile tests; it does not chang
 boundaries or introduce a storage implementation. T002 stores the captured cargo test log in a GitHub
 check, truncated to the service output limit, and uses the automatic scoped token only for that check.
 No provider credential is requested or read. Future tests must keep secrets out of stdout/stderr just as
-they must keep them out of other evidence.
+they must keep them out of other evidence. T003 persists only the CLI bytes, source revision, changelog,
+and hashes in release assets; rehearsal output stays in the runner and step summary. The crates token
+is present only in the production token-preflight and registry steps, is passed through the environment
+rather than command arguments, and is absent from rehearsal and verification jobs.
 
 ## Expected failure modes and measurements
 
@@ -135,6 +164,10 @@ they must keep them out of other evidence.
 | Regressed optimizer candidate | Reject without changing current skill | Held-out fixture for SC-008 |
 | Rust/SDD job fails or is cancelled | Aggregate required check fails and `main` rejects the result | All needs-result combinations in workflow tests plus live ruleset/PR inspection |
 | Fork cannot publish a custom check | Read-only Rust job remains authoritative; no privilege escalation | Workflow permission/fork-path inspection and documentation |
+| Release tag/version/source mismatch | Stop before build or publication and name the mismatch | Metadata unit tests and live rehearsal inspection |
+| Repeated release builds differ | Stop before draft creation or registry upload | Local and remote SHA-256 comparison |
+| Required release gate is injected as failed | Publication is skipped and previous accepted release stays active | `.gate-failure` test-tag run and absent-release API query |
+| Registry fails after draft creation | Draft remains private; preserve partial registry state for recovery | Static job-order/condition tests and documented recovery; live registry fault not injected |
 
 No unresolved question blocks T000. Runtime library selection, provider configuration, benchmark
 contents, and concrete score thresholds belong to their later implementation tasks and cannot be
