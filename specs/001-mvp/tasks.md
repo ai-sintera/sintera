@@ -3,7 +3,7 @@
 **Feature**: `001-mvp`
 **Input**: `spec.md`, `research.md`, `data-model.md`, `architecture.yaml`, `contracts/`, `plan.md`
 **Source of process**: `docs/sdd.md`
-**Status**: Active; T000, T001, and T002 complete, release CI and later runtime tasks pending
+**Status**: Active; T000–T002 complete, T003 release delivery in progress, later runtime tasks pending
 
 Every task has stable FR/SC references, exact write territory, dependencies, tests, acceptance, and an
 owner role. `[P]` marks disjoint work that can run in parallel after its dependencies complete.
@@ -199,12 +199,27 @@ MVP verdict.
 - [ ] T003 Add release CI/CD and rollback documentation
   - **FR**: FR-020, FR-021
   - **SC**: SC-010
-  - **Input**: T002 required checks and the supported MVP target
-  - **Paths**: `.github/workflows/release.yml`, `docs/release.md`, release checksum/changelog config
+  - **Input**: T002 required checks and the `x86_64-unknown-linux-gnu` compile-only CLI target
+  - **Paths**: `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/release.py`,
+    `release.toml`, `CHANGELOG.md`, `tests/test_release_workflow.py`, `docs/release.md`,
+    `specs/001-mvp/architecture.yaml`, T003 specification/research/plan/evidence and checklist updates
   - **Depends on**: T002
-  - **Tests**: Rehearse a test tag, rebuild the same source, and compare checksums; inject a failed gate
-  - **Acceptance**: Reproducible binary, checksum, source revision, and changelog are published only
-    after all checks pass; crates publish after checks and rollback is documented
+  - **Tests**: First run release regression tests without the workflow/helper and record the expected
+    failure; then run actionlint and all Python/Rust/SDD gates. Test valid/invalid production and
+    rehearsal tags, changelog extraction, deterministic archives, permissions, and publication order.
+    Run `cargo publish --workspace --dry-run --locked`; build the same revision twice into empty target
+    directories and compare raw/archive SHA-256. Run a unique rehearsal test tag and a second
+    `.gate-failure` tag on the pushed commit; inspect both runs and confirm that neither created a
+    GitHub release. Verify generated checksums with `sha256sum -c` and inspect the documented rollback
+    commands; do not perform a production registry upload or public-release rollback.
+  - **Acceptance**: A reusable required-check gate precedes every release job. A production tag matches
+    the workspace version and an accepted `main` revision; rehearsal tags cannot publish or receive the
+    crates token. Reproducible raw binary, deterministic archive, SHA-256 manifest, full source
+    revision, and versioned changelog notes are uploaded to a private draft only after all checks and
+    reproducibility pass. Locked workspace crates publish after that draft and before it becomes
+    public; every failure before finalization leaves it private, and finalization is conditional on
+    crates success. Rollback/draft/partial-registry recovery is documented and no existing tag, release,
+    or asset is overwritten.
   - **Owner**: Implementer
   - **Evidence**: Pending
 

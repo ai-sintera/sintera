@@ -3,12 +3,13 @@ name: Pull Request CI
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pull-request-ci-${{ github.event.pull_request.number }}
+  group: pull-request-ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -57,7 +58,7 @@ jobs:
 
       - name: Publish test results as a GitHub check
         id: publish_test_check
-        if: ${{ always() && steps.cargo_test.outcome != '' }}
+        if: ${{ always() && steps.cargo_test.outcome != '' && github.event_name == 'pull_request' }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           TEST_OUTCOME: ${{ steps.cargo_test.outcome }}
