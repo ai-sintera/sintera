@@ -1,0 +1,12 @@
+[package]
+name = "sintera-cli"
+description = "Sintera operator command-line interface"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "sintera"
+path = "src/main.rs"

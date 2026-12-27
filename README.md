@@ -146,6 +146,21 @@ trigger -> admit -> plan -> schedule -> execute -> verify -> record evidence
                                                        -> validate skill -> promote or reject
 ```
 
+## Development
+
+The initial Rust workspace contains the eight crate boundaries defined in
+[`ADR-001`](specs/001-mvp/decisions/ADR-001.md). Install [`rustup`](https://rustup.rs/) and use the
+committed `rust-toolchain.toml`; stable Rust 1.101.0 is both the selected toolchain and the MSRV.
+
+```bash
+cargo check --workspace --locked
+cargo test --workspace --locked
+./scripts/validate-sdd
+```
+
+These crates are compile-only foundations. Runtime commands and deterministic execution fixtures are
+introduced by later tasks.
+
 ## Documentation
 
 - [Architecture](docs/architecture.md)
@@ -153,4 +168,4 @@ trigger -> admit -> plan -> schedule -> execute -> verify -> record evidence
 - [Spec-Driven Development](docs/sdd.md)
 - [SDD Bootstrap and Validation](docs/sdd-bootstrap.md)
 
-The repository is currently in architecture and foundation design. Runtime crates and versioned contracts are introduced in the roadmap order.
+The repository currently contains compile-only runtime crate boundaries and versioned contracts. Runtime behavior is introduced in the roadmap order.

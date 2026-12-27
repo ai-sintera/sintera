@@ -1,7 +1,7 @@
 # Research: Sintera MVP Foundation
 
 **Date**: 2026-12-27
-**Scope**: T000 bootstrap and the contracts needed to review the MVP before runtime implementation
+**Scope**: T000 bootstrap, the contracts needed to review the MVP before runtime implementation, and the T001 Rust toolchain selection
 
 ## Source inventory
 
@@ -14,6 +14,7 @@
 | [PyYAML 6.0.5](https://pypi.org/project/PyYAML/6.0.5/) | exact Python package release | MIT | Parse YAML with `safe_load`; never construct arbitrary Python objects from repository YAML. |
 | [jsonschema 4.26.0](https://pypi.org/project/jsonschema/4.26.0/) | exact Python package release | MIT | Validate JSON Schema 2020-12 documents and their valid and invalid examples. |
 | [openapi-spec-validator 0.7.2](https://pypi.org/project/openapi-spec-validator/0.7.2/) | exact Python package release | Apache-2.0 | Validate the OpenAPI 3.1 HTTP contract independently of the JSON instance contracts. |
+| [Rust 1.101.0](https://github.com/rust-lang/rust/releases/tag/1.101.0) | stable release commit `4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25`; channel date 2026-12-24 | MIT OR Apache-2.0 | Pin the T001 toolchain and MSRV to this exact stable release; install `rustfmt` and `clippy` through `rustup`. No Rust source is copied into Sintera. |
 
 Python package license identifiers were read from the matching PyPI release metadata. Transitive
 versions and hashes are locked in `uv.lock`; no source from these projects is copied into Sintera.
@@ -74,12 +75,26 @@ versions and hashes are locked in `uv.lock`; no source from these projects is co
 - **Consequence**: Contract tests reject malformed and mismatched identifiers. Runtime tasks must bind
   checks and evidence to one candidate before accepting output.
 
+### D7. Pin the initial Rust toolchain and MSRV to stable 1.101.0
+
+- **Question**: Which compiler should a clean T001 checkout use, and what minimum version can build it?
+- **Decision**: Select the official stable Rust 1.101.0 release published on 2026-12-24, source commit
+  `4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25`, for both `rust-toolchain.toml` and the workspace
+  `rust-version`. Use edition 2024 and resolver 3, which this release supports. Install the minimal
+  toolchain plus `rustfmt` and `clippy`.
+- **Consequence**: `rustup` automatically selects the recorded compiler in a checkout, while Cargo
+  rejects compilers older than the MSRV. T001 uses no third-party Rust crates, so its lock file records
+  only the eight workspace packages. Raising or lowering the toolchain/MSRV requires a reviewed change
+  and repeated workspace checks.
+
 ## Data boundary changes
 
 T000 adds documentation and validation only; it creates no runtime database and stores no user
 content. It defines future boundaries for runs, tasks, leases, events, trajectories, skills,
 optimizer input/output, evaluator packs, HTTP, and CLI. Future runtime implementation must keep
 credentials outside those persisted contracts and stage optimizer data in an approved directory.
+T001 adds only empty Rust module boundaries and compile tests; it does not change those data
+boundaries or introduce a storage implementation.
 
 ## Expected failure modes and measurements
 

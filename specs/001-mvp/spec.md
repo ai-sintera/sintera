@@ -1,9 +1,9 @@
 # Feature: Sintera MVP
 
-**Feature Branch**: `chore/t000-spec-driven-workflow`
+**Feature Branch**: `feat/t001-rust-workspace`
 **Created**: 2026-12-27
-**Status**: Active; T000 workflow bootstrap only, later implementation pending
-**Source**: `docs/architecture.md`, `docs/roadmap.md`, `docs/sdd.md`, and task T000
+**Status**: Active; T000 and T001 complete, delivery CI and later runtime implementation pending
+**Source**: `docs/architecture.md`, `docs/roadmap.md`, `docs/sdd.md`, and tasks T000–T001
 
 ## Problem
 
@@ -230,6 +230,8 @@ restores the previous accepted version.
 - Tests use deterministic providers and fixtures where possible so credentials are not required.
 - T000 selects Spec Kit and its agent integration; later runtime dependencies require their own
   research and contract updates.
+- T001 establishes compilable crate boundaries only. It does not implement a fixture run and therefore
+  does not satisfy SC-004 without the later T010/T020 execution and trajectory evidence.
 - No behavioral requirement remains marked as needing clarification. Technical selections and their
   consequences are recorded in `research.md`, `plan.md`, and `decisions/ADR-001.md`.
 
@@ -238,7 +240,7 @@ restores the previous accepted version.
 | ID | Verification artifact or method | Evidence reference |
 |---|---|---|
 | FR-001–FR-003 / SC-001–SC-003 | Clean bootstrap, template resolution, required-artifact and negative validator tests | `evidence.md` T000 sections |
-| FR-004 / SC-004 | Architecture import validation and later workspace compilation | T000 manifest; T001 pending |
+| FR-004 / SC-004 | Architecture import validation, T001 workspace compilation/smoke tests, and the later deterministic fixture | T001 workspace checks passed; SC-004 execution and trajectory evidence pending T010/T020 |
 | FR-005–FR-007 / SC-004 | Deterministic end-to-end fixture, scheduler, and worktree tests | Pending T010/T020 |
 | FR-008–FR-010 / SC-005 | Lease, restart, late-result, bounded retry, and operator-control fixtures | Pending T030.1 |
 | FR-011–FR-013 / SC-006–SC-007 | Candidate mismatch, independent review, immutable evidence, and hash replay | Pending T030.2 |

@@ -1,0 +1,8 @@
+[package]
+name = "sintera-coordinator"
+description = "Sintera admission, scheduling, leases, recovery, and gate decisions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
