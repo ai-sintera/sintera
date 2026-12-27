@@ -163,8 +163,21 @@ integration, recovery, benchmark, and release evidence remains pending in `tasks
 
 ### Remote pull request and merge enforcement
 
-- **Status**: Pending initial pull request run and ruleset configuration. No remote CI or enforcement
-  result is claimed by this checkpoint.
+- **Initial pull request**: [#21](https://github.com/ai-sintera/sintera/pull/21), commit `0c139e7`,
+  [run 52158516251](https://github.com/ai-sintera/sintera/actions/runs/52158516251).
+- **Result**: Failed, revealing a T002 setup defect. Rust formatting, Clippy, all 8/8 tests, and the
+  `Workspace test results` GitHub check passed. The SDD job stopped in `setup-uv`: Action 10.4.2 has no
+  bundled checksum for uv 0.13.15. `Required PR checks` correctly failed with `Rust job: success` and
+  `SDD job: failure`; this is executed fail-closed evidence, not a passing final pipeline.
+- **Merge enforcement**: Ruleset [main](https://github.com/ai-sintera/sintera/rules/30556596) was
+  activated with required context `Required PR checks` and `strict_required_status_checks_policy:
+  true`. GitHub API readback confirmed the rule, and PR #21 reported `mergeStateStatus: BLOCKED` while
+  the aggregate was failed. Existing rules and bypass actors were preserved.
+- **Remediation and final status**: The official uv 0.13.15 Linux x86_64 archive SHA-256
+  `0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab` was added explicitly with a
+  regression assertion and documentation. The downloaded official archive matched that hash. After the
+  fix, all local Rust/SDD/actionlint checks and 22/22 Python tests passed again. Final remote
+  verification is pending; the initial failure is not claimed as acceptance.
 
 ## Defects found and corrected during verification
 
@@ -178,6 +191,10 @@ integration, recovery, benchmark, and release evidence remains pending in `tasks
    instead of the workflow root, and the reporter assertion required a longer expression despite the
    implementation's intentional `pullRequest` alias. The tests were corrected to assert the actual
    structure and behavior; all 22 tests then passed. The workflow itself was unchanged by these fixes.
+4. The first remote SDD run rejected uv setup because the pinned Action had no bundled checksum for uv
+   0.13.15. The official release SHA-256 was pinned explicitly and asserted in the workflow regression
+   suite. The same run independently proved that a failed dependency fails the aggregate and that the
+   active `main` ruleset blocks the PR; final acceptance still requires a green rerun.
 
 ## Known limitations
 
@@ -191,16 +208,16 @@ integration, recovery, benchmark, and release evidence remains pending in `tasks
 - Static schema and architecture validation does not prove runtime behavior.
 - The T000 clean export test used the staged Git index and a new empty directory, not a second
   networked clone. The pinned Spec Kit installation itself was tested from its official remote source.
-- T002 adds the pull request workflow and local regression evidence. Its initial checkpoint does not
-  claim a passing remote pipeline or active merge enforcement; the remote section above records the
-  actual results after publication. Release CI/CD remains assigned to T003.
+- T002's first remote run failed at uv setup and is not acceptance. Active merge enforcement was
+  verified against that failure, and the local fix passed; the final remote rerun remains pending.
+  Release CI/CD remains assigned to T003.
 - An independent reviewer verdict for T000, T001, or the complete MVP has not been issued; this
   evidence is an implementing-agent self-check.
 
 ## Reviewer decision
 
-- **Verdict**: T000 and T001 acceptance checks passed. T002 local implementation checks passed and the
-  change is ready for its pull request run; remote CI and ruleset verification remain pending at this
-  checkpoint. The MVP remains active and incomplete.
+- **Verdict**: T000 and T001 acceptance checks passed. T002's initial remote failure correctly blocked
+  the PR; its checksum fix passed all local checks and is ready for the final remote rerun. Final T002
+  acceptance remains pending that result, and the MVP remains active and incomplete.
 - **Reviewer**: Implementing agent, self-check only
 - **Timestamp**: 2026-12-27 (UTC)

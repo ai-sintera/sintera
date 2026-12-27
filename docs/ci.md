@@ -44,7 +44,9 @@ mandatory in both cases.
   dependencies are resolved. `Swatinem/rust-cache` caches Cargo registry data and `target/`, including
   workspace build output, and does not save failed-job output.
 - uv is exactly 0.13.15 with required archive checksum verification, Python is exactly 3.11.14, and
-  Python packages come from `uv.lock` through `--frozen`. The uv cache is keyed by `uv.lock`.
+  Python packages come from `uv.lock` through `--frozen`. The workflow pins the official
+  `uv-x86_64-unknown-linux-gnu.tar.gz` SHA-256 explicitly because the selected Action release predates
+  this uv release. The uv cache is keyed by `uv.lock`.
 - Checkout does not persist credentials. Top-level token access is `contents: read`; only the Rust job
   adds `checks: write` for the test report. No `secrets` value, provider token, runtime service, or
   privileged pull request trigger is used.

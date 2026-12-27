@@ -115,6 +115,7 @@ jobs:
           version: "0.13.15"
           python-version: "3.11.14"
           require-checksums: "true"
+          checksum: "0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab"
           enable-cache: "true"
           cache-dependency-glob: uv.lock
 

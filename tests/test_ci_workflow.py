@@ -111,6 +111,10 @@ class PullRequestWorkflowTests(unittest.TestCase):
         self.assertEqual("0.13.15", setup["with"]["version"])
         self.assertEqual("3.11.14", setup["with"]["python-version"])
         self.assertEqual("true", setup["with"]["require-checksums"])
+        self.assertEqual(
+            "0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab",
+            setup["with"]["checksum"],
+        )
         self.assertEqual("true", setup["with"]["enable-cache"])
         self.assertEqual("uv.lock", setup["with"]["cache-dependency-glob"])
 

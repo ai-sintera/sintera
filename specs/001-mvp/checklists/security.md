@@ -20,7 +20,7 @@
   `checks: write`.
 - [x] No provider secret, `pull_request_target`, or privileged fork execution is configured.
 - [x] Failed Cargo jobs do not save cache output; Rust, Python, uv, and dependency versions are locked.
-- [ ] The same-repository test report is published through the scoped token on the actual pull request.
+- [x] The same-repository test report is published through the scoped token on the actual pull request.
 
 ## Later runtime security gates
 
