@@ -1,6 +1,6 @@
 # Sintera Spec-Driven Development
 
-This process applies to `docs/sintera/architecture.md` and `docs/sintera/roadmap.md`. Sintera features use independent Rust modules, versioned contracts, and evidence-backed release gates.
+This process applies to `docs/architecture.md` and `docs/roadmap.md`. Sintera features use independent Rust modules, versioned contracts, and evidence-backed release gates.
 
 ## Recommendation
 
@@ -89,6 +89,13 @@ Project configuration and reviewed extension sources are version controlled.
 Catalog caches, registry state, local overrides, credentials, and generated
 runtime caches are not committed. Extension versions and source references are
 recorded in the bootstrap documentation so a clean checkout can be recreated.
+
+The pinned toolchain and initialization record are in
+[`sdd-bootstrap.md`](sdd-bootstrap.md). The `sintera-sdd/` path above is a
+reserved future package location and is intentionally absent until the
+installation contract is satisfied. T000 installs no reusable extension and
+activates no Sintera lifecycle hooks; the active configuration is empty and
+project-local overrides remain authoritative.
 
 ## 2. Feature lifecycle
 

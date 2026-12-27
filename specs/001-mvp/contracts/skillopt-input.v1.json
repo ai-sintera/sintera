@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:skillopt-input:v1",
+  "title": "Sintera SkillOpt Input 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "experiment_id", "baseline_version_id", "skill", "training_bundle", "held_out_manifest_hash", "seed", "limits", "output_path", "created_at"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "experiment_id": {"type": "string", "minLength": 1},
+    "baseline_version_id": {"type": "string", "minLength": 1},
+    "skill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version_id", "content", "content_hash"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "version_id": {"type": "string", "minLength": 1},
+        "content": {"type": "string"},
+        "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    },
+    "training_bundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256", "trajectory_count", "manifest_hash"],
+      "properties": {
+        "path": {"type": "string", "minLength": 1},
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "trajectory_count": {"type": "integer", "minimum": 1},
+        "manifest_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    },
+    "held_out_manifest_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "seed": {"type": "integer"},
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_patch_bytes", "max_output_bytes", "timeout_seconds"],
+      "properties": {
+        "max_patch_bytes": {"type": "integer", "minimum": 1},
+        "max_output_bytes": {"type": "integer", "minimum": 1},
+        "timeout_seconds": {"type": "integer", "minimum": 1}
+      }
+    },
+    "output_path": {"type": "string", "minLength": 1},
+    "created_at": {"type": "string", "format": "date-time"}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "experiment_id": "experiment-001",
+    "baseline_version_id": "skill-version-001",
+    "skill": {
+      "id": "skill-001",
+      "version_id": "skill-version-001",
+      "content": "Run the documented checks before claiming completion.",
+      "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    },
+    "training_bundle": {
+      "path": "staged/experiment-001/train",
+      "sha256": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+      "trajectory_count": 2,
+      "manifest_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    },
+    "held_out_manifest_hash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+    "seed": 42,
+    "limits": {"max_patch_bytes": 65536, "max_output_bytes": 131072, "timeout_seconds": 60},
+    "output_path": "staged/experiment-001/output",
+    "created_at": "2026-12-27T00:00:00Z"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera skills coordinator",
+    "consumers": ["Version-pinned SkillOpt process adapter"],
+    "compatibility": "Unknown majors fail before process launch; additive optional fields require adapter review.",
+    "hashRule": "All referenced bundles use SHA-256; the input manifest is canonically hashed before process launch.",
+    "invalidExamples": [{"schema_version": "1.0", "experiment_id": "experiment-002", "limits": {"timeout_seconds": 0}}]
+  }
+}

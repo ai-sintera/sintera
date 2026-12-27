@@ -151,5 +151,6 @@ trigger -> admit -> plan -> schedule -> execute -> verify -> record evidence
 - [Architecture](docs/architecture.md)
 - [Roadmap](docs/roadmap.md)
 - [Spec-Driven Development](docs/sdd.md)
+- [SDD Bootstrap and Validation](docs/sdd-bootstrap.md)
 
 The repository is currently in architecture and foundation design. Runtime crates and versioned contracts are introduced in the roadmap order.

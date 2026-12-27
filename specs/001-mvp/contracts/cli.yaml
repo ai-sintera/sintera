@@ -1,0 +1,109 @@
+schemaVersion: 1
+contract:
+  id: cli.v1
+  version: "1.0"
+  producer: Sintera CLI
+  consumers:
+    - Repository operator
+    - Local automation
+  compatibility: >-
+    Command names and zero or nonzero semantics are stable within v1. Unknown output contract majors
+    fail closed. Human-readable text may change; JSON output follows the named versioned schema.
+  hashRule: >-
+    JSON output artifacts use the canonical SHA-256 rule of their named contract; terminal text is
+    not an immutable artifact.
+commands:
+  - name: run
+    summary: Admit and execute one repository brief through verification
+    usage: sintera run --repository <path> --brief <text> [--wait]
+    output: run.v1
+    exitCodes:
+      '0': Run completed and all required verification gates passed
+      '2': Command usage or run admission input is invalid
+      '3': Contract, security, or execution policy rejected the run
+      '4': Execution or verification failed without an accepted candidate
+    examples:
+      valid:
+        - sintera run --repository /fixture/repository --brief 'Fix the fixture test' --wait
+      invalid:
+        - sintera run --repository /fixture/repository
+  - name: status
+    summary: Inspect the current projection and wait reasons for a run
+    usage: sintera status <run-id> [--json]
+    output: run.v1
+    exitCodes:
+      '0': Current run projection returned successfully
+      '2': Run identifier or option is invalid
+      '4': Run does not exist or its projection is inconsistent
+    examples:
+      valid:
+        - sintera status run-001 --json
+      invalid:
+        - sintera status
+  - name: pause
+    summary: Stop new claims while retaining recoverable session state
+    usage: sintera pause <run-id> [--json]
+    output: run.v1
+    exitCodes:
+      '0': Run accepted the pause request or was already paused
+      '2': Run identifier or option is invalid
+      '4': Run state does not permit pause
+    examples:
+      valid:
+        - sintera pause run-001 --json
+      invalid:
+        - sintera pause run-001 --force-unknown
+  - name: resume
+    summary: Resume a paused run from its last valid checkpoint
+    usage: sintera resume <run-id> [--json]
+    output: run.v1
+    exitCodes:
+      '0': Run resumed or reached an equivalent current state idempotently
+      '2': Run identifier or option is invalid
+      '4': Run state or stored checkpoint does not permit resume
+    examples:
+      valid:
+        - sintera resume run-001 --json
+      invalid:
+        - sintera resume
+  - name: cancel
+    summary: Terminate active sessions and release leases before cancellation
+    usage: sintera cancel <run-id> [--json]
+    output: run.v1
+    exitCodes:
+      '0': Run cancellation completed and no active lease remains
+      '2': Run identifier or option is invalid
+      '4': Cancellation failed or left an inconsistent terminal state
+    examples:
+      valid:
+        - sintera cancel run-001 --json
+      invalid:
+        - sintera cancel --json
+  - name: skill.promote
+    summary: Apply an independent accepted experiment gate to a skill version
+    usage: sintera skill promote <experiment-id> [--json]
+    output: skill-manifest.v1
+    exitCodes:
+      '0': Candidate passed held-out gates and became current
+      '2': Experiment identifier or option is invalid
+      '3': Promotion policy or evidence validation denied the request
+      '4': Candidate was rejected or experiment state does not permit promotion
+    examples:
+      valid:
+        - sintera skill promote experiment-001 --json
+      invalid:
+        - sintera skill promote experiment-001 --skip-validation
+  - name: skill.rollback
+    summary: Restore a previously accepted immutable skill content hash
+    usage: sintera skill rollback <skill-id> --to <version-id> [--json]
+    output: skill-manifest.v1
+    exitCodes:
+      '0': Previous accepted content became current and the decision was recorded
+      '2': Skill, version, or option is invalid
+      '3': Target is not previously accepted or its content hash does not match
+      '4': Rollback could not commit atomically
+    examples:
+      valid:
+        - sintera skill rollback skill-001 --to skill-version-001 --json
+      invalid:
+        - sintera skill rollback skill-001 --to candidate-unreviewed

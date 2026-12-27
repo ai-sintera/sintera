@@ -1,103 +1,377 @@
-# Sintera MVP Tasks
+# Tasks: Sintera MVP
 
-**Feature:** `001-mvp`
+**Feature**: `001-mvp`
+**Input**: `spec.md`, `research.md`, `data-model.md`, `architecture.yaml`, `contracts/`, `plan.md`
+**Source of process**: `docs/sdd.md`
+**Status**: Active; T000 complete, all runtime tasks pending
 
-**Source of process:** [`docs/sdd.md`](../../docs/sdd.md)
+Every task has stable FR/SC references, exact write territory, dependencies, tests, acceptance, and an
+owner role. `[P]` marks disjoint work that can run in parallel after its dependencies complete.
+`Evidence: Pending` never means a check passed. Checkboxes are marked only after acceptance is met
+and the executed result is recorded in `evidence.md`.
 
-**Status:** proposed
+## Phase 1: T000 — Sintera Spec-Driven workflow foundation
 
-## T000 — Initialize the repository with the Sintera Spec-Driven workflow
+- [x] T000.1 Pin and document the Spec Kit development toolchain
+  - **FR**: FR-001
+  - **SC**: SC-001
+  - **Input**: Official Spec Kit v1.5.1 release, source commit, and license
+  - **Paths**: `docs/sdd-bootstrap.md`, `pyproject.toml`, `uv.lock`, `.gitignore`
+  - **Depends on**: None
+  - **Tests**: `specify version` reports 1.5.1; `uv sync --frozen --group sdd` recreates validation tools
+  - **Acceptance**: The selected version, source IDs, agent, installer, and clean-checkout commands are
+    recorded without a moving dependency reference
+  - **Owner**: Implementer
+  - **Evidence**: Passed; see `evidence.md` T000 verification results
 
-- [ ] Install the pinned Spec Kit CLI as a development tool using `uv tool install specify-cli` or the repository bootstrap equivalent.
-- [ ] Record the selected Spec Kit version and agent integration in the repository bootstrap documentation.
-- [ ] Run `specify init . --integration <agent>` and commit the generated `.specify/` project artifacts.
-- [ ] Run `/speckit-constitution` and create `.specify/memory/constitution.md` with the runtime, contract, security, evidence, evaluation, recovery, and rollback principles from `docs/sdd.md`.
-- [ ] Add project-local Spec Kit template overrides under `.specify/templates/overrides/` for Sintera FR/SC traceability and evidence requirements.
-- [ ] Define the boundary and installation contract for the future `sintera-sdd` preset and extension.
-- [ ] Create the complete feature directory under `specs/001-mvp/`.
-- [ ] Add `spec.md`, `research.md`, `data-model.md`, `architecture.yaml`, `plan.md`, `tasks.md`, `evidence.md`, `contracts/`, `checklists/`, and `decisions/`.
-- [ ] Add the required FR and SC traceability fields to the feature templates.
-- [ ] Add a validation command that fails when a required artifact or contract schema is missing.
-- [ ] Record the initial architecture decision for the Rust workspace and adapter boundaries.
+- [x] T000.2 Initialize and verify generated Spec Kit and Claude artifacts
+  - **FR**: FR-001
+  - **SC**: SC-001
+  - **Input**: T000.1 pinned CLI; existing clean tracked documentation
+  - **Paths**: `.specify/`, `.claude/skills/`
+  - **Depends on**: T000.1
+  - **Tests**: `specify init . --integration claude --force --non-interactive --script sh` followed by
+    `specify integration status`
+  - **Acceptance**: Generated project state is present, integration is `claude`, and no managed file is
+    missing or invalid; existing tracked documentation is preserved
+  - **Owner**: Implementer
+  - **Evidence**: Passed; see `evidence.md` T000 verification results
 
-**Acceptance:** a clean checkout contains the required SDD artifacts, `.specify/memory/constitution.md`, the project-local template overrides, and the extension configuration boundary. The architecture manifest validates, and the feature can be reviewed without relying on undocumented decisions.
+- [x] T000.3 [P] Ratify the Sintera constitution from the resolved Spec Kit scaffold
+  - **FR**: FR-001, FR-003
+  - **SC**: SC-001, SC-003
+  - **Input**: `docs/sdd.md`, `.claude/skills/speckit-constitution/SKILL.md`, resolved constitution template
+  - **Paths**: `.specify/memory/constitution.md`
+  - **Depends on**: T000.2
+  - **Tests**: Inspect all eight principles, ISO dates, semantic version, and absence of unexplained
+    placeholders; run `./scripts/validate-sdd`
+  - **Acceptance**: Runtime, contracts, worktree/credential security, independent evidence, held-out
+    evaluation, recovery, rollback, traceability, and test gates are non-negotiable and reviewable
+  - **Owner**: Specification author
+  - **Evidence**: Passed; see `evidence.md` T000 verification results
 
-## T001 — Create the Rust workspace
+- [x] T000.4 [P] Add and resolve project-local Spec Kit template overrides
+  - **FR**: FR-002, FR-003
+  - **SC**: SC-001, SC-002, SC-003
+  - **Input**: Core Spec Kit templates and Sintera artifact/evidence gates
+  - **Paths**: `.specify/templates/overrides/spec-template.md`,
+    `.specify/templates/overrides/plan-template.md`,
+    `.specify/templates/overrides/tasks-template.md`
+  - **Depends on**: T000.2
+  - **Tests**: `.specify/scripts/bash/resolve-template.sh <name> --json` for all three overrides
+  - **Acceptance**: Spec and plan templates require FR/SC and evidence mapping; every task template
+    entry includes FR, SC, inputs, paths, dependencies, tests, acceptance, owner, and evidence
+  - **Owner**: Specification author
+  - **Evidence**: Passed; see `evidence.md` T000 verification results
 
-- [ ] Add the initial `Cargo.toml` workspace.
-- [ ] Create the first crate boundaries for `domain`, `storage`, `coordinator`, `runner`, `evaluator`, `skills`, `api`, and `cli`.
-- [ ] Add a compile-only smoke test for every crate.
+- [x] T000.5 [P] Define the future preset/extension security and installation boundary
+  - **FR**: FR-001, FR-002
+  - **SC**: SC-001, SC-003
+  - **Input**: Spec Kit 1.5.1 preset/extension manifests and resolver documentation
+  - **Paths**: `docs/sdd-bootstrap.md`, `.specify/extensions.yml`, `.specify/extensions/README.md`,
+    `.specify/.gitignore`
+  - **Depends on**: T000.2
+  - **Tests**: `specify extension list`, `specify preset list`, YAML and required-artifact validation
+  - **Acceptance**: `sintera-sdd` responsibilities are separate, `installed` is empty, no Sintera hook
+    is active, and future installation requires exact versions, immutable sources, hashes, review, and
+    rollback instructions
+  - **Owner**: Architect
+  - **Evidence**: Passed; see `evidence.md` T000 verification results
 
-**Depends on:** T000
+- [x] T000.6 Complete the reviewable MVP feature artifact set
+  - **FR**: FR-002, FR-003, FR-005, FR-006, FR-007, FR-008, FR-009, FR-010, FR-011, FR-012,
+    FR-013, FR-014, FR-015, FR-016, FR-017, FR-018, FR-019, FR-020, FR-021
+  - **SC**: SC-003, SC-004, SC-005, SC-006, SC-007, SC-008, SC-009, SC-010
+  - **Input**: Architecture, roadmap, SDD process, and original `specs/001-mvp/tasks.md`
+  - **Paths**: `specs/001-mvp/spec.md`, `research.md`, `data-model.md`, `plan.md`, `quickstart.md`,
+    `evidence.md`, `checklists/`, `tasks.md`
+  - **Depends on**: T000.3, T000.4
+  - **Tests**: Cross-artifact review and `./scripts/validate-sdd`
+  - **Acceptance**: All required sections, state transitions, failure behavior, security, evaluation,
+    implementation order, and verification methods are documented; T001+ remains out of T000 scope
+  - **Owner**: Specification author
+  - **Evidence**: Passed; see `evidence.md` T000 verification results
 
-**Acceptance:** `cargo check --workspace` passes on a clean checkout.
+- [x] T000.7 [P] Define versioned contracts and the architecture manifest
+  - **FR**: FR-002, FR-003, FR-004, FR-011, FR-014, FR-015, FR-017
+  - **SC**: SC-002, SC-003
+  - **Input**: `data-model.md`, ADR-001 boundary, JSON Schema 2020-12, OpenAPI 3.1
+  - **Paths**: `specs/001-mvp/contracts/`, `specs/001-mvp/architecture.yaml`,
+    `.specify/schemas/architecture-v1.json`, `.specify/schemas/cli-v1.json`
+  - **Depends on**: T000.6
+  - **Tests**: Schema syntax, valid/invalid examples, OpenAPI and CLI validation, path and import checks
+  - **Acceptance**: Every manifest contract exists; every JSON schema accepts valid and rejects invalid
+    examples; every declared import and FR/SC reference resolves
+  - **Owner**: Architect
+  - **Evidence**: Passed; see `evidence.md` T000 verification results
 
-## T002 — Add pull request CI
+- [x] T000.8 Write negative validator tests before implementing the validator
+  - **FR**: FR-002, FR-003, FR-020
+  - **SC**: SC-002, SC-003
+  - **Input**: Required artifact list, architecture schema, and contract fixtures
+  - **Paths**: `tests/test_validate_sdd.py`
+  - **Depends on**: T000.6, T000.7
+  - **Tests**: Run `uv run --frozen --group sdd python -I -m unittest discover -s tests -v` before
+    `scripts/validate_sdd.py` exists and record the expected failure
+  - **Acceptance**: Tests cover the valid checkout plus missing artifacts, missing/invalid schemas,
+    invalid examples, unknown imports, and FR/SC drift in temporary copies
+  - **Owner**: Implementer
+  - **Evidence**: Passed; see `evidence.md` T000 verification results
 
-- [ ] Create `.github/workflows/ci.yml`.
-- [ ] Run `cargo fmt --check`.
-- [ ] Run `cargo clippy --workspace --all-targets --all-features -- -D warnings`.
-- [ ] Run `cargo test --workspace --all-features`.
-- [ ] Run contract and architecture manifest validation.
-- [ ] Cache the Cargo registry, Git index, and target directory.
-- [ ] Publish test results as a check on every pull request.
+- [x] T000.9 Implement the fail-closed SDD validation command
+  - **FR**: FR-002, FR-003, FR-020
+  - **SC**: SC-001, SC-002, SC-003
+  - **Input**: T000.8 failing tests and all feature artifacts
+  - **Paths**: `scripts/validate_sdd.py`, `scripts/validate-sdd`
+  - **Depends on**: T000.8
+  - **Tests**: Full `unittest` suite and direct `./scripts/validate-sdd`
+  - **Acceptance**: Valid artifacts pass; every detected error names its path; any missing artifact,
+    invalid schema/example, or traceability drift exits nonzero without modifying the checkout
+  - **Owner**: Implementer
+  - **Evidence**: Passed; see `evidence.md` T000 verification results
 
-**Depends on:** T001
+- [x] T000.10 [P] Record the Rust workspace and adapter decision
+  - **FR**: FR-004, FR-007, FR-012, FR-015, FR-017
+  - **SC**: SC-003, SC-004, SC-008, SC-009
+  - **Input**: `docs/architecture.md`, `architecture.yaml`, data model and adapter contracts
+  - **Paths**: `specs/001-mvp/decisions/ADR-001.md`
+  - **Depends on**: T000.6, T000.7
+  - **Tests**: Compare declared crate ownership and allowed imports with the ADR; validate manifest
+  - **Acceptance**: Rust owns state, adapters cannot access storage or credentials directly, and
+    alternatives, consequences, migration, and rollback are explicit
+  - **Owner**: Architect
+  - **Evidence**: Passed; see `evidence.md` T000 verification results
 
-**Acceptance:** a pull request cannot merge when formatting, lint, tests, contracts, or architecture validation fail.
+- [x] T000.11 Verify T000 and record executed evidence
+  - **FR**: FR-001, FR-002, FR-003, FR-020
+  - **SC**: SC-001, SC-002, SC-003
+  - **Input**: All T000 outputs and the original T000 acceptance criterion
+  - **Paths**: `specs/001-mvp/evidence.md`, `specs/001-mvp/checklists/`, `specs/001-mvp/tasks.md`,
+    `README.md`, `docs/sdd.md`
+  - **Depends on**: T000.1, T000.2, T000.3, T000.4, T000.5, T000.6, T000.7, T000.8, T000.9, T000.10
+  - **Tests**: Validator unit tests, direct validation, integration and template status, diff review
+  - **Acceptance**: A clean checkout contains all required SDD artifacts, constitution, overrides, and
+    extension boundary; the manifest validates and no T000 decision is undocumented
+  - **Owner**: Verifier
+  - **Evidence**: Passed; see `evidence.md` T000 verification results
 
-## T003 — Add release CI/CD
+**T000 checkpoint**: Complete. A clean staged checkout contains all required SDD artifacts,
+constitution, overrides, and extension boundary; architecture and all T000 checks validate. The
+original acceptance is satisfied. T000 does not claim overall MVP completion or an independent final
+MVP verdict.
 
-- [ ] Create `.github/workflows/release.yml` for version tags.
-- [ ] Build release binaries for the supported MVP target.
-- [ ] Generate checksums and attach them to the GitHub release.
-- [ ] Publish Rust crates only after the release checks pass.
-- [ ] Generate a changelog entry from merged changes.
-- [ ] Document the release procedure in `docs/release.md`.
+## Phase 2: Foundational workspace and delivery gates
 
-**Depends on:** T002
+- [ ] T001 Create the Rust workspace and compile-only crate smoke tests
+  - **FR**: FR-004, FR-020
+  - **SC**: SC-004
+  - **Input**: ADR-001 and `architecture.yaml`
+  - **Paths**: `Cargo.toml`, `Cargo.lock`, `crates/domain/`, `crates/storage/`,
+    `crates/coordinator/`, `crates/runner/`, `crates/evaluator/`, `crates/skills/`, `crates/api/`,
+    `crates/cli/`, Rust toolchain configuration
+  - **Depends on**: T000.11
+  - **Tests**: `cargo check --workspace`; one compile-only smoke test per initial crate
+  - **Acceptance**: `cargo check --workspace` passes on a clean checkout and the selected stable Rust
+    toolchain/MSRV is recorded
+  - **Owner**: Implementer
+  - **Evidence**: Pending
 
-**Acceptance:** a test tag produces a reproducible release artifact with checksum and version metadata.
+- [ ] T002 Add required pull request CI
+  - **FR**: FR-002, FR-020
+  - **SC**: SC-002, SC-010
+  - **Input**: T001 workspace and T000 validator
+  - **Paths**: `.github/workflows/ci.yml`
+  - **Depends on**: T001
+  - **Tests**: Pull request workflow executes format, lint, tests, contracts, and architecture checks
+  - **Acceptance**: `cargo fmt --check`, `cargo clippy --workspace --all-targets --all-features --
+    -D warnings`, `cargo test --workspace --all-features`, and `./scripts/validate-sdd` run with locked
+    dependencies and Cargo caches; a failure blocks the required check
+  - **Owner**: Implementer
+  - **Evidence**: Pending
 
-## T010 — Implement domain entities and state transitions
+- [ ] T003 Add release CI/CD and rollback documentation
+  - **FR**: FR-020, FR-021
+  - **SC**: SC-010
+  - **Input**: T002 required checks and the supported MVP target
+  - **Paths**: `.github/workflows/release.yml`, `docs/release.md`, release checksum/changelog config
+  - **Depends on**: T002
+  - **Tests**: Rehearse a test tag, rebuild the same source, and compare checksums; inject a failed gate
+  - **Acceptance**: Reproducible binary, checksum, source revision, and changelog are published only
+    after all checks pass; crates publish after checks and rollback is documented
+  - **Owner**: Implementer
+  - **Evidence**: Pending
 
-- [ ] Add `Run`, `Task`, `AgentSession`, and `Lease` entities.
-- [ ] Define valid state transitions and error codes.
-- [ ] Add unit tests for invalid transitions.
+## Phase 3: User Story 1 — Deliver a verified repository change (P1)
 
-**Depends on:** T001, T000
+**Independent Test**: `sintera run --repository <fixture> --brief <brief> --wait` with a deterministic
+provider produces a candidate, canonical trajectory, independent checks/review, and matching evidence.
 
-## T020 — Implement local execution
+- [ ] T010 Implement domain entities, transitions, transactions, and error codes
+  - **FR**: FR-005, FR-006, FR-008, FR-016
+  - **SC**: SC-004, SC-005
+  - **Input**: `data-model.md`, run/task/lease/event/skill contracts
+  - **Paths**: `crates/domain/`, `crates/storage/`, `migrations/`, domain/storage tests
+  - **Depends on**: T001, T000.11
+  - **Tests**: Every allowed and invalid transition, cycle/duplicate graph, idempotency, restart replay
+  - **Acceptance**: Run, Task, AgentSession, Lease, Skill, and Experiment rules match the model;
+    invalid transitions return stable errors and transaction tests pass
+  - **Owner**: Implementer
+  - **Evidence**: Pending
 
-- [ ] Add Git worktree management.
-- [ ] Add the first provider adapter.
-- [ ] Add planner, worker, and reviewer harnesses.
-- [ ] Capture canonical trajectories.
+- [ ] T020 Implement isolated local execution and canonical trajectories
+  - **FR**: FR-005, FR-006, FR-007, FR-008, FR-014, FR-015
+  - **SC**: SC-004, SC-009
+  - **Input**: T010 entities, provider/harness boundaries, trajectory contract
+  - **Paths**: `crates/worktree/`, `crates/providers/`, `crates/harnesses/`, `crates/runner/`,
+    `crates/api/`, `crates/cli/`, `tests/`
+  - **Depends on**: T010
+  - **Tests**: Worktree escape, deterministic provider, planner/worker/reviewer harnesses, heartbeat,
+    canonical trajectory schema, and credential-canary redaction
+  - **Acceptance**: One CLI command completes a fixture repository task; execution remains in its
+    worktree and emits a schema-valid redacted trajectory
+  - **Owner**: Implementer
+  - **Evidence**: Pending
 
-**Depends on:** T010
+- [ ] T030.2 Implement SHA-pinned independent verification and immutable evidence
+  - **FR**: FR-011, FR-012, FR-013
+  - **SC**: SC-006, SC-007
+  - **Input**: T020 candidate and trajectory, evaluator-pack and event contracts
+  - **Paths**: `crates/evaluator/`, `crates/coordinator/`, `crates/storage/`, `verification-packs/`,
+    verification and evidence tests
+  - **Depends on**: T020
+  - **Tests**: Candidate mismatch, stale result reuse, independent rejection, hash replay, immutable
+    evidence mutation attempt
+  - **Acceptance**: Review, checks, evaluator results, and evidence pin one candidate; failed gates
+    block acceptance and the complete fixture run reproduces stored hashes
+  - **Owner**: Implementer
+  - **Evidence**: Pending
 
-## T030 — Implement recovery and verification
+**Checkpoint**: US1 passes only when SC-004, SC-006, and SC-007 have executed evidence. T030.2 and
+T030.1 together preserve the original T030 scope and both depend on T020.
 
-- [ ] Add durable leases and heartbeats.
-- [ ] Requeue stale tasks with bounded attempts.
-- [ ] Pin review and checks to one candidate revision.
-- [ ] Store immutable evidence bundles.
+## Phase 4: User Story 2 — Recover interrupted execution (P2)
 
-**Depends on:** T020
+**Independent Test**: Kill a worker after its durable claim, restart, submit a late result, and verify
+bounded requeue with no dangling active lease or stale candidate mutation.
 
-## T040 — Integrate SkillOpt
+- [ ] T030.1 Implement durable recovery and operator control
+  - **FR**: FR-008, FR-009, FR-010
+  - **SC**: SC-005
+  - **Input**: T020 execution, lease/session states, and recovery budgets
+  - **Paths**: `crates/coordinator/`, `crates/runner/`, `crates/storage/`, recovery/integration tests
+  - **Depends on**: T020
+  - **Tests**: Worker kill before/after heartbeat, coordinator restart, stale heartbeat, late result,
+    exhausted budget, pause/resume/cancel during active execution
+  - **Acceptance**: Stale sessions are retired, eligible tasks requeue within budget, late results are
+    rejected, cancellation terminates children and releases leases, and no dangling claim remains
+  - **Owner**: Implementer
+  - **Evidence**: Pending
 
-- [ ] Add Skill Registry and skill version hashes.
-- [ ] Add baseline and held-out validation.
-- [ ] Add the SkillOpt process adapter.
-- [ ] Add promotion and rollback.
+**Checkpoint**: SC-005 recovery evidence passes independently. T040 depends on both T030.1 and T030.2.
 
-**Depends on:** T030
+## Phase 5: User Story 3 — Validate and promote a skill candidate (P3)
 
-## MVP exit criteria
+**Independent Test**: Evaluate improving and regressed candidates against fixed baseline and held-out
+fixtures, then roll back an accepted version and compare exact content hashes.
 
-- [ ] One CLI command completes a fixture repository task.
-- [ ] A killed worker is recovered without a dangling lease.
-- [ ] Review and checks reference one immutable candidate revision.
-- [ ] SkillOpt produces a candidate and the validation gate accepts or rejects it.
-- [ ] The full run is reproducible from stored artifacts and hashes.
+- [ ] T040.1 Implement the immutable Skill Registry
+  - **FR**: FR-016
+  - **SC**: SC-008
+  - **Input**: Skill model and `skill-manifest.v1.json`
+  - **Paths**: `crates/skills/`, `crates/storage/`, skill registry tests
+  - **Depends on**: T030.1, T030.2
+  - **Tests**: Content hash integrity, current-version uniqueness, accepted/rejected history, concurrent
+    promotion attempt
+  - **Acceptance**: Every run pins a skill version and accepted, rejected, and superseded content stays
+    immutable and auditable
+  - **Owner**: Implementer
+  - **Evidence**: Pending
+
+- [ ] T040.2 Implement the bounded SkillOpt process adapter
+  - **FR**: FR-014, FR-015, FR-017
+  - **SC**: SC-008, SC-009
+  - **Input**: Redacted trajectory store and SkillOpt input/output contracts
+  - **Paths**: `crates/skillopt-adapter/`, `crates/skills/`, adapter fixtures and tests
+  - **Depends on**: T040.1
+  - **Tests**: Valid candidate, malformed JSON, unknown schema, oversized patch/output, path traversal,
+    timeout, secret canary, and recomputed content hash
+  - **Acceptance**: Invalid or timed-out output is rejected before import; the external process receives
+    only staged redacted inputs and cannot promote or access storage
+  - **Owner**: Implementer
+  - **Evidence**: Pending
+
+- [ ] T040.3 Implement baseline, held-out evaluation, promotion, and rollback
+  - **FR**: FR-012, FR-018, FR-019
+  - **SC**: SC-008
+  - **Input**: T040.2 candidates, benchmark manifest, evaluator pack, and fixed seed
+  - **Paths**: `crates/evaluator/`, `crates/skills/`, `benchmarks/`, evaluation tests and fixtures
+  - **Depends on**: T040.2
+  - **Tests**: Improving, regressed, tied, unchanged, missing baseline, insufficient held-out data, and
+    rollback fixtures
+  - **Acceptance**: Only an independently passing candidate is promotable; rejection leaves current
+    skill unchanged and rollback restores the exact previous accepted hash with audit evidence
+  - **Owner**: Evaluator
+  - **Evidence**: Pending
+
+**Checkpoint**: T040 preserves the original SkillOpt scope. SC-008 and SC-009 require executed
+adapter and held-out evidence, not static schema validation alone.
+
+## Phase 6: Final verification and review
+
+- [ ] T900 Verify all MVP exit criteria and obtain an independent verdict
+  - **FR**: FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-009, FR-010,
+    FR-011, FR-012, FR-013, FR-014, FR-015, FR-016, FR-017, FR-018, FR-019, FR-020, FR-021
+  - **SC**: SC-001, SC-002, SC-003, SC-004, SC-005, SC-006, SC-007, SC-008, SC-009, SC-010
+  - **Input**: All completed tasks, checklists, and evidence
+  - **Paths**: `specs/001-mvp/evidence.md`, `specs/001-mvp/checklists/`, documentation corrections only
+  - **Depends on**: T003, T030.1, T030.2, T040.3
+  - **Tests**: Clean-machine quickstart, full CI, recovery and hash replay, held-out evaluation, release
+    rehearsal, security checklist, and independent artifact review
+  - **Acceptance**: Every FR has implementation and tests, every SC has measured evidence, migration
+    and rollback are tested, and an independent verifier records a passing verdict
+  - **Owner**: Verifier
+  - **Evidence**: Pending
+
+## Traceability and Verification Matrix
+
+| FR | SC | Tasks | Verification | Evidence |
+|---|---|---|---|---|
+| FR-001 | SC-001 | T000.1–T000.2, T000.5 | Version, integration status, clean bootstrap | Passed; see `evidence.md` |
+| FR-002 | SC-001, SC-002 | T000.6–T000.9 | Required paths and negative validation tests | Passed; see `evidence.md` |
+| FR-003 | SC-003 | T000.3–T000.4, T000.6–T000.9 | FR/SC cross-artifact comparison and review | Passed; see `evidence.md` |
+| FR-004 | SC-004 | T000.10, T001 | Manifest imports and `cargo check --workspace` | Pending |
+| FR-005 | SC-004 | T010, T020 | Deterministic end-to-end fixture | Pending |
+| FR-006 | SC-004 | T010, T020 | Cycle, duplicate, dependency, and concurrency tests | Pending |
+| FR-007 | SC-004, SC-009 | T020 | Worktree isolation and provider/harness contract tests | Pending |
+| FR-008 | SC-005 | T010, T020, T030.1 | Lease generation and heartbeat tests | Pending |
+| FR-009 | SC-005 | T030.1 | Killed-worker and restart fixture | Pending |
+| FR-010 | SC-005 | T030.1 | Pause/resume/cancel integration fixture | Pending |
+| FR-011 | SC-006 | T030.2 | Candidate mismatch and stale-result rejection | Pending |
+| FR-012 | SC-006, SC-008 | T030.2, T040.3 | Executor cannot override independent rejection | Pending |
+| FR-013 | SC-007 | T030.2 | Immutable evidence and full hash replay | Pending |
+| FR-014 | SC-004, SC-007 | T020, T040.2 | Canonical trajectory schema and replay tests | Pending |
+| FR-015 | SC-009 | T020, T040.2 | Credential canary and denied-path tests | Pending |
+| FR-016 | SC-008 | T040.1 | Immutable version and current-pointer tests | Pending |
+| FR-017 | SC-008 | T040.2 | Malformed, unknown, oversized, traversal, and timeout fixtures | Pending |
+| FR-018 | SC-008 | T040.3 | Baseline and held-out improving/regressed fixtures | Pending |
+| FR-019 | SC-008 | T040.3 | Exact-hash rollback fixture | Pending |
+| FR-020 | SC-002, SC-010 | T000.9, T002, T003 | Required local and PR/release gate results | Pending |
+| FR-021 | SC-010 | T003 | Repeated source build, checksum comparison, failed-gate rehearsal | Pending |
+
+## Dependencies and parallel opportunities
+
+```text
+T000.1 -> T000.2 -> T000.3/T000.4/T000.5
+T000.3 + T000.4 -> T000.6 -> T000.7 -> T000.8 -> T000.9
+T000.6 + T000.7 -> T000.10
+all T000 subtasks -> T000.11 -> T001 -> T002 -> T003
+T001 -> T010 -> T020 -> T030.1 + T030.2
+T030.1 + T030.2 -> T040.1 -> T040.2 -> T040.3
+T003 + T030.1 + T030.2 + T040.3 -> T900
+```
+
+T000.3, T000.4, and T000.5 have disjoint primary paths after initialization. T000.7 and T000.10 are
+logically parallel after design but both review the same manifest, so they are sequential in this
+single-session implementation. T030.1 and T030.2 may proceed in parallel only with explicit ownership
+of shared coordinator/storage paths; otherwise implement sequentially. No child session is required
+by this plan.

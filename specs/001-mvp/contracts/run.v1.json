@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:run:v1",
+  "title": "Sintera Run 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "brief", "repository_path", "base_revision", "candidate_revision", "worktree_path", "skill_version_id", "evaluator_version_id", "state", "concurrency_limit", "recovery_budget", "created_at", "finished_at"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "id": {"type": "string", "minLength": 1},
+    "brief": {"type": "string", "minLength": 1},
+    "repository_path": {"type": "string", "minLength": 1},
+    "base_revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+    "candidate_revision": {"type": ["string", "null"], "pattern": "^[a-f0-9]{40}$"},
+    "worktree_path": {"type": ["string", "null"], "minLength": 1},
+    "skill_version_id": {"type": ["string", "null"], "minLength": 1},
+    "evaluator_version_id": {"type": ["string", "null"], "minLength": 1},
+    "state": {"enum": ["pending", "admitted", "planning", "running", "paused", "verifying", "cancelling", "completed", "failed", "cancelled"]},
+    "concurrency_limit": {"type": "integer", "minimum": 1},
+    "recovery_budget": {"type": "integer", "minimum": 0},
+    "created_at": {"type": "string", "format": "date-time"},
+    "finished_at": {"type": ["string", "null"], "format": "date-time"}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "id": "run-001",
+    "brief": "Fix the fixture test",
+    "repository_path": "/fixture/repository",
+    "base_revision": "0123456789abcdef0123456789abcdef01234567",
+    "candidate_revision": "abcdef0123456789abcdef0123456789abcdef01",
+    "worktree_path": ".sintera/worktrees/run-001",
+    "skill_version_id": "skill-version-001",
+    "evaluator_version_id": "evaluator-001",
+    "state": "completed",
+    "concurrency_limit": 1,
+    "recovery_budget": 2,
+    "created_at": "2026-12-27T00:00:00Z",
+    "finished_at": "2026-12-27T00:01:00Z"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera coordinator",
+    "consumers": ["Sintera CLI", "Sintera local API", "Sintera evidence writer"],
+    "compatibility": "1.x consumers may accept additive optional fields; unsupported major versions fail closed.",
+    "hashRule": "Hash the canonical JSON instance with SHA-256 when stored as an artifact.",
+    "invalidExamples": [{"schema_version": "2.0"}]
+  }
+}

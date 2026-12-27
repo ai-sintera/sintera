@@ -1,0 +1,10 @@
+# No reusable extension is installed.
+# The future sintera-sdd installation contract is in docs/sdd-bootstrap.md.
+installed: []
+
+settings:
+  # Reserved by Spec Kit 1.5.1; current command templates do not consult it.
+  auto_execute_hooks: false
+
+# Sintera hooks must be added explicitly with a reviewed extension installation.
+hooks: {}

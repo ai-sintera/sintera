@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:events:v1",
+  "title": "Sintera Event Envelope 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "event_id", "run_id", "sequence", "type", "occurred_at", "actor", "request_id", "data", "base_revision", "candidate_revision", "previous_hash", "event_hash"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "event_id": {"type": "string", "minLength": 1},
+    "run_id": {"type": "string", "minLength": 1},
+    "sequence": {"type": "integer", "minimum": 1},
+    "type": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$"},
+    "occurred_at": {"type": "string", "format": "date-time"},
+    "actor": {"type": "string", "minLength": 1},
+    "request_id": {"type": ["string", "null"], "minLength": 1},
+    "data": {"type": "object"},
+    "base_revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+    "candidate_revision": {"type": ["string", "null"], "pattern": "^[a-f0-9]{40}$"},
+    "previous_hash": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+    "event_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "event_id": "event-001",
+    "run_id": "run-001",
+    "sequence": 1,
+    "type": "run.admitted",
+    "occurred_at": "2026-12-27T00:00:00Z",
+    "actor": "operator",
+    "request_id": "request-001",
+    "data": {"concurrency_limit": 1},
+    "base_revision": "0123456789abcdef0123456789abcdef01234567",
+    "candidate_revision": null,
+    "previous_hash": null,
+    "event_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera control plane",
+    "consumers": ["Sintera projections", "Sintera audit exporter"],
+    "compatibility": "Event types and payload schemas are independently versioned; unknown envelope majors fail closed.",
+    "hashRule": "event_hash is SHA-256 over canonical envelope content excluding event_hash; previous_hash chains the run log.",
+    "invalidExamples": [{"schema_version": "1.0", "event_id": "event-002", "event_hash": "not-a-sha256"}]
+  }
+}
