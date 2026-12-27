@@ -227,6 +227,7 @@ part of the rehearsal.
 | Future dependencies embed host paths or nondeterministic data | Identical sources produce different artifacts | Remap workspace/Cargo paths, pin compiler/target/profile, use clean target directories, compare raw and archive hashes; stop publication on mismatch |
 | Registry upload partially succeeds or final draft promotion fails | A draft or subset of crates exists without a public release | Keep the draft private, record the failed run, inspect published versions, resume remaining packages exactly as documented; never replace an uploaded asset |
 | Rehearsal is mistaken for production registry/rollback evidence | False confidence in credentials or public recovery | Rehearsal has no registry secret and creates no release; record production token setup, real crate publication, and real public rollback as unexecuted until an actual release |
+| Different host distributions/linkers produce different bytes | A local hash does not match the CI release | Claim reproducibility only for repeated clean builds in pinned `ubuntu-24.04` CI; compare independent CI rehearsal tags and require a pinned build container before any future cross-host claim |
 
 ## Evidence Requirements
 

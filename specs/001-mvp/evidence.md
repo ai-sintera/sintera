@@ -1,10 +1,12 @@
 # Evidence: Sintera MVP
 
-**Scope**: Executed T000 workflow bootstrap/validation, T001 Rust workspace, and T002 pull request CI checks
+**Scope**: Executed T000 workflow bootstrap/validation, T001 Rust workspace, T002 pull request CI, and T003 release rehearsal checks
 **Verification date**: 2026-12-27
 
-T001 adds executed compiler, workspace build, and compile-only smoke-test evidence. Runtime behavior,
-integration, recovery, benchmark, and release evidence remains pending in `tasks.md`.
+T001 adds executed compiler, workspace build, and compile-only smoke-test evidence. T002 adds live PR
+checks, and T003 adds local plus two remote release rehearsals. Runtime behavior, integration, recovery,
+and benchmark evidence remains pending in `tasks.md`; production registry publication and public rollback
+were not executed.
 
 ## Build and toolchain
 
@@ -186,6 +188,74 @@ integration, recovery, benchmark, and release evidence remains pending in `tasks
   updates remain subject to the same required workflow; this recorded green run is the implementation
   acceptance result, not a claim that unexecuted future checks passed.
 
+## T003 release CI/CD verification
+
+### Test-first and local checks
+
+- **Test-first command before implementation**: `uv run --frozen --group sdd python -I -m unittest
+  discover -s tests -v` from the repository root.
+- **Result**: Expected failure. `ReleaseWorkflowTests` and `ReleaseHelperTests` raised two
+  `FileNotFoundError` errors for the absent `.github/workflows/release.yml` and `scripts/release.py`.
+  An earlier invocation from the parent directory was rejected as the wrong working directory and was
+  not counted as test-first evidence.
+
+- **Commands**: Final Python `unittest` discovery; actionlint 1.7.12 for both workflows; `node --check`
+  on the extracted draft/finalize JavaScript; Python `py_compile` for all three test modules and both
+  Python helpers; `./scripts/validate-sdd`; `uv lock --check`; `git diff --check`.
+- **Result**: Passed. All 35/35 Python tests succeeded, including invalid tags/dates, duplicate or empty
+  changelog sections, deterministic archives, an injected binary mismatch with no checksum output,
+  permissions, credential scope, reusable PR reporting, and publication order. actionlint and JavaScript
+  syntax checks passed. SDD validation checked 11 contracts, architecture, required artifacts, and FR/SC
+  traceability; lock and whitespace checks were clean.
+
+- **Commands**: `cargo fmt --all --check`; `cargo clippy --workspace --all-targets --all-features
+  --locked -- -D warnings`; `cargo test --workspace --all-features --locked`; `cargo publish --workspace
+  --dry-run --locked`; and the same dry run with `--no-verify`.
+- **Result**: Passed on Rust 1.101.0. Formatting and Clippy were clean, all 8/8 smoke tests passed, and
+  all eight crates packaged successfully. The verified dry run compiled every crate; the no-verify dry
+  run validated the exact credential-stage arguments. Every upload was aborted by dry run as expected.
+
+- **Local rehearsal**: Commit `f10802b8d638ff84aa2ef568fb918cbb850379d8`, temporary tag
+  `v0.1.0-rehearsal.9002`, two new target directories, and a new temporary output directory. Ran
+  `scripts/release.py metadata`, `scripts/release.py rehearse`, and `sha256sum -c SHA256SUMS`; inspected
+  all five assets, source revision, and notes.
+- **Result**: Passed. Both raw builds and both archives matched within the run. Binary SHA-256 was
+  `bfa21ac73c6621017f1fe0203c4d83b92a197a604c2b102b3b5ea2f473c9afdb`; archive SHA-256 was
+  `3e622784e01f01929e08ddd50ecdb1d8cbc5fcac7dab4baa76f6e1d612e01570`. Both checksum entries and the
+  source/notes assertions passed. The temporary tag was deleted. A first auxiliary assertion used the
+  wrong uppercase initial for a changelog phrase and failed after otherwise successful builds/checksums;
+  the corrected assertion and complete rehearsal passed on the second run.
+
+### Remote test tags and fail-closed publication
+
+- **Successful rehearsal**: `v0.1.0-rehearsal.1`, commit `f10802b`, [run
+  52162739686](https://github.com/ai-sintera/sintera/actions/runs/52162739686).
+- **Result**: Passed. The reusable SDD, Rust, and aggregate checks all succeeded; PR-only test reporting
+  was skipped. Tag/source/changelog validation and all eight crate dry runs passed. Two builds produced
+  binary SHA-256 `43e43c60fc289bfc9d0a424a77c8089c40885f1bfeac55a6db625c0c4e4484c9` and archive
+  SHA-256 `74d26c39fe7a19d8b53d44f884c9dcc66a4c0c732ff1c6c44ff38e6ce1ca3e3a`. The injected gate,
+  registry preflight, draft, crates, and finalization steps were all skipped. GitHub API returned 404 for
+  the tag's release.
+
+- **Injected failed gate**: `v0.1.0-rehearsal.2.gate-failure`, the same commit, [run
+  52162739728](https://github.com/ai-sintera/sintera/actions/runs/52162739728).
+- **Result**: Expected failure, passed as a negative test. All quality, package, and rebuild steps passed;
+  the binary SHA-256 independently matched the successful remote run (`43e43c...484c9`). The intentional
+  gate then exited 1. Registry preflight, draft, crates, and finalization were skipped, and GitHub API
+  returned 404 for the release. The different archive name gives this tag a different archive hash, as
+  expected; its two within-run archives matched.
+
+- **Implementation PR**: [#22](https://github.com/ai-sintera/sintera/pull/22), commit `f10802b`, [run
+  52162708280](https://github.com/ai-sintera/sintera/actions/runs/52162708280).
+- **Result**: Passed. `Rust quality and tests`, `SDD contracts and architecture`, `Workspace test
+  results`, and `Required PR checks` were 4/4 successful. The PR is stacked on `ci/t002-pull-request`
+  because #21 remains open. The intentional tag failure is non-PR negative evidence on the old commit;
+  the evidence-only commit moves the PR head and receives its own required PR run.
+
+- **Rehearsal cleanup and convergence**: Deleted only the two remote/local rehearsal tags after recording
+  results. Ran project `speckit-converge` for T003; zero missing, partial, contradicting, or unrequested
+  findings remained. No extension hooks were installed.
+
 ## Defects found and corrected during verification
 
 1. The first implementation run exposed a `TypeError` in required-file collection construction and a
@@ -202,28 +272,37 @@ integration, recovery, benchmark, and release evidence remains pending in `tasks
    0.13.15. The official release SHA-256 was pinned explicitly and asserted in the workflow regression
    suite. The same run independently proved that a failed dependency fails the aggregate and that the
    active `main` ruleset blocks the PR. The corrected implementation rerun then passed all four checks.
+5. The first T003 actionlint run rejected `runner.temp` in job-level environment syntax. The release
+   output path now uses `run_id` and `run_attempt`; both workflows passed on rerun. Two initial test
+   fixture SHA-256 literals were also corrected to the actual standard hashes; all 35 tests then passed.
 
 ## Known limitations
 
 - At the T000 checkpoint no Rust workspace existed, so its evidence correctly excluded Cargo checks.
-  T001 now supplies workspace build and compile-only smoke-test evidence, but no domain behavior,
-  runtime command, provider, optimizer, durable storage, or release artifact has been implemented.
+  T001 supplies workspace build and compile-only smoke-test evidence, and T003 packages that CLI, but no
+  domain behavior, runtime command, provider, optimizer, or durable storage has been implemented.
 - The eight smoke tests prove only that their crates compile. Runtime integration, deterministic
   execution, schema-valid trajectory generation, security boundaries, killed-worker recovery,
-  candidate hash replay, held-out SkillOpt evaluation, and release rehearsal were not run and remain
-  assigned to later tasks. SC-004 through SC-010 remain unsatisfied.
+  candidate hash replay, and held-out SkillOpt evaluation were not run and remain assigned to later
+  tasks. SC-004 through SC-009 remain unsatisfied; T003 satisfies only the SC-010 release rehearsal.
 - Static schema and architecture validation does not prove runtime behavior.
 - The T000 clean export test used the staged Git index and a new empty directory, not a second
   networked clone. The pinned Spec Kit installation itself was tested from its official remote source.
 - T002's first remote run failed at uv setup and correctly blocked merge; the explicit checksum fix and
-  final implementation run passed all four PR checks with active enforcement. Release CI/CD remains
-  assigned to T003.
-- An independent reviewer verdict for T000, T001, T002, or the complete MVP has not been issued; this
-  evidence is an implementing-agent self-check.
+  final implementation run passed all four PR checks with active enforcement. T003 preserves that
+  aggregate as a reusable release prerequisite.
+- T003 proves matching raw/archive hashes within each run and matching raw hashes across two GitHub
+  Ubuntu runs. The local Debian binary hash differs from the GitHub binary hash; cross-distribution
+  reproducibility is not claimed. A future cross-host guarantee requires a pinned build image/linker.
+- No production GitHub release, crates.io upload, registry failure, or public rollback was executed.
+  Dry runs and rehearsal runs do not prove the configured registry credential or production recovery.
+  Rollback documentation was inspected, and local checksum restoration mechanics were executed.
+- An independent reviewer verdict for T000, T001, T002, T003, or the complete MVP has not been issued;
+  this evidence is an implementing-agent self-check.
 
 ## Reviewer decision
 
-- **Verdict**: T000, T001, and T002 acceptance checks passed. PR #21 is ready for
+- **Verdict**: T000, T001, T002, and T003 acceptance checks passed. PRs #21 and stacked #22 are ready for
   maintainer/independent review; no independent final verdict has been issued, and the MVP remains
   active and incomplete.
 - **Reviewer**: Implementing agent, self-check only

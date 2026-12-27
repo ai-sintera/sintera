@@ -3,7 +3,7 @@
 **Feature**: `001-mvp`
 **Input**: `spec.md`, `research.md`, `data-model.md`, `architecture.yaml`, `contracts/`, `plan.md`
 **Source of process**: `docs/sdd.md`
-**Status**: Active; T000–T002 complete, T003 release delivery in progress, later runtime tasks pending
+**Status**: Active; T000–T003 complete, later runtime tasks pending
 
 Every task has stable FR/SC references, exact write territory, dependencies, tests, acceptance, and an
 owner role. `[P]` marks disjoint work that can run in parallel after its dependencies complete.
@@ -196,7 +196,7 @@ MVP verdict.
   - **Evidence**: Passed; see `evidence.md` T002 local results, initial failed-gate/merge-block proof,
     and [PR run 52159109088](https://github.com/ai-sintera/sintera/actions/runs/52159109088)
 
-- [ ] T003 Add release CI/CD and rollback documentation
+- [x] T003 Add release CI/CD and rollback documentation
   - **FR**: FR-020, FR-021
   - **SC**: SC-010
   - **Input**: T002 required checks and the `x86_64-unknown-linux-gnu` compile-only CLI target
@@ -221,7 +221,10 @@ MVP verdict.
     crates success. Rollback/draft/partial-registry recovery is documented and no existing tag, release,
     or asset is overwritten.
   - **Owner**: Implementer
-  - **Evidence**: Pending
+  - **Evidence**: Passed; see `evidence.md` T003 local results, [successful rehearsal run
+    52162739686](https://github.com/ai-sintera/sintera/actions/runs/52162739686), intentional
+    [failed-gate run 52162739728](https://github.com/ai-sintera/sintera/actions/runs/52162739728),
+    and PR #22 checks
 
 ## Phase 3: User Story 1 — Deliver a verified repository change (P1)
 
@@ -377,8 +380,8 @@ adapter and held-out evidence, not static schema validation alone.
 | FR-017 | SC-008 | T040.2 | Malformed, unknown, oversized, traversal, and timeout fixtures | Pending |
 | FR-018 | SC-008 | T040.3 | Baseline and held-out improving/regressed fixtures | Pending |
 | FR-019 | SC-008 | T040.3 | Exact-hash rollback fixture | Pending |
-| FR-020 | SC-002, SC-010 | T000.9, T001, T002, T003 | Required local, workspace, PR, and release gate results | T000/T001 local checks passed; PR CI and release pending |
-| FR-021 | SC-010 | T003 | Repeated source build, checksum comparison, failed-gate rehearsal | Pending |
+| FR-020 | SC-002, SC-010 | T000.9, T001, T002, T003 | Required local, workspace, PR, and release gate results | Passed for T000–T003; see `evidence.md` and linked PR/release runs |
+| FR-021 | SC-010 | T003 | Repeated source build, checksum comparison, failed-gate rehearsal | Passed; binary SHA-256 matched within and across both remote rehearsals; no rehearsal release exists |
 
 ## Dependencies and parallel opportunities
 

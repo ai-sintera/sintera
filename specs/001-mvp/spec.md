@@ -2,7 +2,7 @@
 
 **Feature Branch**: `ci/t003-release`
 **Created**: 2026-12-27
-**Status**: Active; T000–T002 complete, T003 release delivery in progress, later runtime implementation pending
+**Status**: Active; T000–T003 complete, later runtime implementation pending
 **Source**: `docs/architecture.md`, `docs/roadmap.md`, `docs/sdd.md`, and tasks T000–T003
 
 ## Problem
@@ -262,7 +262,7 @@ restores the previous accepted version.
 | FR-011–FR-013 / SC-006–SC-007 | Candidate mismatch, independent review, immutable evidence, and hash replay | Pending T030.2 |
 | FR-014–FR-015 / SC-009 | Canonical trajectory and credential-canary security tests | Pending T020/T040.2 |
 | FR-016–FR-019 / SC-008 | Immutable registry, adapter rejection, held-out evaluation, and rollback fixtures | Pending T040 |
-| FR-020–FR-021 / SC-010 | Required pull request checks and repeated release build with failed-gate rehearsal | Pending T002/T003 |
+| FR-020–FR-021 / SC-010 | Required pull request checks and repeated release build with failed-gate rehearsal | Passed; see `evidence.md` T002/T003 sections and linked runs |
 
 The task-level mapping, including combined success criteria, is maintained in `tasks.md`; this table
 summarizes the user-facing acceptance path without replacing it.

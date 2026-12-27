@@ -22,6 +22,20 @@
 - [x] Failed Cargo jobs do not save cache output; Rust, Python, uv, and dependency versions are locked.
 - [x] The same-repository test report is published through the scoped token on the actual pull request.
 
+## T003 release automation
+
+- [x] Every release Action is pinned to a reviewed full commit; no new Action dependency was added.
+- [x] Required quality checks precede the release job, and both rehearsal runs executed every Rust/SDD gate.
+- [x] Tag, version, full source revision, clean checkout, production `origin/main` membership, and
+  changelog identity are validated before package/build/publication.
+- [x] Quality/build/rehearsal steps receive no crates token; production preflight/publish alone reference
+  `CARGO_REGISTRY_TOKEN`, through the environment rather than command arguments.
+- [x] Checkout credentials are not persisted, target build caching is disabled, and existing releases are
+  rejected rather than overwritten.
+- [x] Both remote rehearsals skipped registry/draft/final publication; GitHub returned 404 for both tags.
+- [x] Draft creation precedes crates, public finalization follows crates, and rollback preserves published
+  tags/assets while restoring the previous verified artifact and yanking only faulty crate versions.
+
 ## Later runtime security gates
 
 - [ ] Canonical worktree, traversal, and symlink escape tests pass.

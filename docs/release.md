@@ -35,7 +35,10 @@ source commit, target, and raw/archive SHA-256 values. Existing releases and ass
 4. `scripts/release.py rehearse` builds the same source twice into separate, new target directories.
    Cargo target caching is disabled for the release job. Both runs use `SOURCE_DATE_EPOCH` from the
    commit, one codegen unit, no incremental state or debug data, stripped symbols, and remapped
-   workspace/Cargo paths. Different raw bytes or archive bytes stop the workflow.
+   workspace/Cargo paths. Different raw bytes or archive bytes stop the workflow. The gate proves repeat
+   builds on the pinned `ubuntu-24.04` CI environment; it does not claim byte identity across different
+   host distributions/linkers. Use a fresh CI rehearsal tag, rather than a Debian/macOS local build, for
+   an independent comparison with the release hash.
 5. Only a production tag proceeds past this point. A preflight requires `CARGO_REGISTRY_TOKEN` before
    creating any release. The token is passed through the environment, never as a command argument, and
    is absent from quality, build, and all rehearsal steps.
