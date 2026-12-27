@@ -1,9 +1,9 @@
 # Feature: Sintera MVP
 
-**Feature Branch**: `feat/t001-rust-workspace`
+**Feature Branch**: `ci/t003-release`
 **Created**: 2026-12-27
-**Status**: Active; T000 and T001 complete, delivery CI and later runtime implementation pending
-**Source**: `docs/architecture.md`, `docs/roadmap.md`, `docs/sdd.md`, and tasks T000–T001
+**Status**: Active; T000–T003 complete, later runtime implementation pending
+**Source**: `docs/architecture.md`, `docs/roadmap.md`, `docs/sdd.md`, and tasks T000–T003
 
 ## Problem
 
@@ -28,6 +28,7 @@ skill promotion without exposing credentials or relying on undocumented decision
 - Direct coupling to an external runtime, optimizer storage, or database schema.
 - Automatic promotion without a baseline, held-out validation, and an independent decision.
 - Implementing T001 and later runtime work as part of the T000 bootstrap change.
+- Multi-platform release targets or presentation of the compile-only T003 CLI as a completed runtime.
 
 ## User scenarios
 
@@ -177,6 +178,10 @@ restores the previous accepted version.
 - Recovery exhaustion fails the affected run and preserves prior attempts for diagnosis.
 - Cancellation terminates active child processes and releases claims before reporting completion.
 - A failed publication or promotion leaves the previous accepted artifact active.
+- A release tag that does not identify the declared workspace version, a non-main production revision,
+  a changed source tree, or a non-reproducing build MUST stop before public release or registry upload.
+- Rehearsal-only tags, including their injected failed-gate runs, MUST NOT publish a public GitHub
+  release or upload a crate; a draft release MUST NOT become public when crate publication fails.
 - A missing, failed, or cancelled Rust or SDD pull request job MUST leave the aggregate required check
   unsuccessful; an older revision's successful result MUST NOT satisfy the current pull request head.
 - Validation reports all detected artifact errors and exits nonzero; it never repairs files silently.
@@ -191,6 +196,9 @@ restores the previous accepted version.
 - Pull request automation MUST NOT use provider credentials or privileged `pull_request_target`
   execution; repository token permissions MUST be limited to reading content and publishing the test
   check. Fork pull requests retain read-only execution.
+- Release credentials MUST be unavailable to quality checks and artifact builds. Registry credentials
+  MAY be exposed only to the production token-preflight and registry-publish steps after every required
+  check and the reproducibility gate have passed; rehearsal runs MUST NOT receive them.
 - Security tests cover denied paths, unknown schema versions, secret redaction, process timeout, and
   late-result rejection.
 
@@ -237,6 +245,9 @@ restores the previous accepted version.
   research and contract updates.
 - T001 establishes compilable crate boundaries only. It does not implement a fixture run and therefore
   does not satisfy SC-004 without the later T010/T020 execution and trajectory evidence.
+- T003 supports one release artifact: the compile-only `sintera` CLI for Linux x86_64 with GNU libc.
+  Production tags identify an accepted `main` revision; rehearsal tags may identify a review branch.
+  Other target platforms and runtime capabilities remain later work.
 - No behavioral requirement remains marked as needing clarification. Technical selections and their
   consequences are recorded in `research.md`, `plan.md`, and `decisions/ADR-001.md`.
 
@@ -251,7 +262,7 @@ restores the previous accepted version.
 | FR-011–FR-013 / SC-006–SC-007 | Candidate mismatch, independent review, immutable evidence, and hash replay | Pending T030.2 |
 | FR-014–FR-015 / SC-009 | Canonical trajectory and credential-canary security tests | Pending T020/T040.2 |
 | FR-016–FR-019 / SC-008 | Immutable registry, adapter rejection, held-out evaluation, and rollback fixtures | Pending T040 |
-| FR-020–FR-021 / SC-010 | Required pull request checks and repeated release build with failed-gate rehearsal | Pending T002/T003 |
+| FR-020–FR-021 / SC-010 | Required pull request checks and repeated release build with failed-gate rehearsal | Passed; see `evidence.md` T002/T003 sections and linked runs |
 
 The task-level mapping, including combined success criteria, is maintained in `tasks.md`; this table
 summarizes the user-facing acceptance path without replacing it.

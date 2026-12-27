@@ -1,6 +1,6 @@
 # Implementation Plan: Sintera MVP
 
-**Branch**: `ci/t002-pull-request` | **Date**: 2026-12-27 | **Spec**: [spec.md](./spec.md)
+**Branch**: `ci/t003-release` | **Date**: 2026-12-27 | **Spec**: [spec.md](./spec.md)
 
 ## Summary
 
@@ -10,7 +10,10 @@ verification, and finally held-out SkillOpt promotion. T000 delivered workflow, 
 tooling, and their executed evidence. T001 added the eight initial compile-only crate boundaries and a
 pinned stable Rust toolchain/MSRV. T002 adds deterministic pull request checks that need no provider
 credentials, publishes the cargo test report as a GitHub check, and makes the aggregate
-`Required PR checks` context mandatory on `main`; it adds no runtime behavior.
+`Required PR checks` context mandatory on `main`; it adds no runtime behavior. T003 reuses those exact
+checks for tags, builds the compile-only CLI twice from one immutable revision, compares binary and
+archive SHA-256 values, and publishes a draft GitHub release plus crates only after every gate passes.
+Rehearsal tags never receive registry credentials or create a release.
 
 ## Technical Context
 
@@ -22,14 +25,19 @@ toolchain
 openapi-spec-validator 0.7.2 for validation. T001 has no third-party Rust crate dependencies. T002
 pins actions/checkout 7.0.1, actions/github-script 9.0.0, astral-sh/setup-uv 10.4.2, and
 Swatinem/rust-cache 2.9.3 by full source commit; uv 0.13.15 and Python 3.11.14 are selected explicitly.
-**Storage**: Versioned Markdown, YAML, and JSON in T000; GitHub check output for the captured cargo
-test log in T002; planned SQLite WAL plus artifact filesystem for runtime tasks
+T003 adds no Action or Rust package dependency. Python 3.11+ standard-library `tomllib`, `hashlib`,
+`tarfile`, and `gzip` implement release metadata and deterministic packaging; the already pinned
+`actions/github-script` 9.0.0 performs draft/final release API calls.
+**Storage**: Versioned Markdown, YAML, TOML, and JSON in T000/T003; GitHub check output for the captured
+cargo test log in T002; immutable GitHub release assets and crates.io packages after T003 publication;
+planned SQLite WAL plus artifact filesystem for runtime tasks
 **Testing**: Python `unittest`, JSON Schema and OpenAPI validation, template resolution checks; T001
 `cargo check --workspace --locked` plus eight compile-only smoke tests; T002 static workflow regression
 tests, aggregate-result simulations, actionlint, local Rust/SDD commands, and an actual pull request
-run; later Rust contract, integration, recovery, security, and evaluation fixtures
-**Target Platform**: Local Linux development and CI first; runtime target support is fixed by later
-release tasks
+run; T003 pure metadata/archive tests, actionlint, local and remote test-tag rebuilds with SHA-256
+comparison, a remote injected-gate failure, crates dry-run packaging, and publication/rollback document
+review; later Rust contract, integration, recovery, security, and evaluation fixtures
+**Target Platform**: Local Linux development and CI; T003 releases `x86_64-unknown-linux-gnu` only
 **Project Type**: Spec-driven local agent runtime and CLI
 **Performance Goals**: No runtime throughput target in T000; bounded process and recovery behavior is
 mandatory in later tasks
@@ -51,13 +59,17 @@ verification, and one SkillOpt experiment path
 | VII. Requirements and success criteria are traceable | Yes | FR/SC lists in spec, manifest, tasks, and validator |
 | VIII. Tests and architecture checks precede acceptance | Yes | Negative validator tests and later test-first task dependencies |
 
-**Gate result**: Pass for the T000 design, T001 compile-only implementation, and T002 delivery-gate
-design. The crate layout follows ADR-001 without introducing adapters, state mutation, contracts,
-credentials, or runtime behavior. T002 applies principles IV, VII, and VIII by testing the workflow
-before adding it, recording local and remote evidence separately, and failing the aggregate gate for
-every non-success dependency. Its token is scoped to content read and check publication; no provider
-credential or runtime acceptance decision is introduced. Runtime principles remain designed but their
-runtime evidence is pending and cannot be claimed by T001 or T002.
+**Gate result**: Pass for the T000 design, T001 compile-only implementation, T002 delivery-gate design,
+and T003 release design. The crate layout follows ADR-001 without introducing adapters, state mutation,
+contracts, credentials, or runtime behavior. T002 applies principles IV, VII, and VIII by testing the
+workflow before adding it, recording local and remote evidence separately, and failing the aggregate
+gate for every non-success dependency. T003 additionally applies principles III, IV, VI, and VIII:
+release tests precede the workflow, quality checks and builds receive no registry secret, public
+artifacts pin one source revision and hashes, and a failed gate or a rollback leaves the previous
+accepted release active. Its token is scoped to content read/check reporting during quality and content
+write only in the tag release job; the crates token exists only in the production preflight/publish
+steps. Runtime principles remain designed but their runtime evidence is pending and cannot be claimed by
+T001–T003.
 
 ## Research and Design Artifacts
 
@@ -78,10 +90,13 @@ runtime evidence is pending and cannot be claimed by T001 or T002.
   schemas/{architecture,cli}-v1.json
   extensions.yml
 .claude/skills/speckit-*/
-.github/workflows/ci.yml    # T002 required Rust/SDD gates and aggregate result
-docs/{sdd-bootstrap,sdd,ci}.md
-scripts/{validate-sdd,validate_sdd.py}
-tests/{test_validate_sdd,test_ci_workflow}.py
+.github/workflows/ci.yml    # T002/T003 reusable required Rust/SDD gates and aggregate result
+.github/workflows/release.yml # T003 tagged reproducible build and gated publication
+docs/{sdd-bootstrap,sdd,ci,release}.md
+scripts/{validate-sdd,validate_sdd.py,release.py}
+tests/{test_validate_sdd,test_ci_workflow,test_release_workflow}.py
+release.toml                 # CLI package, binary, target, and tag policy
+CHANGELOG.md                 # versioned release notes source
 specs/001-mvp/
   spec.md
   research.md
@@ -123,7 +138,13 @@ second prose dependency list.
    test to each crate, and runs workspace check/test plus existing SDD validation.
 7. T002 first adds workflow regression tests, then implements the Rust/SDD jobs, caching, test-report
    check, and fail-closed aggregate. Document local reproduction, publish a pull request, require its
-   aggregate context on `main`, and record actual remote results. T003 adds release CI afterward.
+   aggregate context on `main`, and record actual remote results. T003 exposes the same workflow through
+   `workflow_call`; its tag workflow calls those checks, validates tag/version/revision/changelog,
+   dry-runs all workspace crate packages, builds twice into empty target directories, and compares raw
+   binary and deterministic archive hashes. A rehearsal tag and a `.gate-failure` rehearsal tag prove
+   both paths without credentials or public artifacts. Production publication creates a draft release,
+   uploads its checksum/revision/notes/assets, publishes the locked workspace crates without another
+   verification build, then marks the draft public. Record local and remote evidence independently.
 8. Implement T010-T030 domain, execution, recovery, and verification in dependency order.
 9. Implement T040 skill optimization and promotion only after execution evidence is available.
 
@@ -144,6 +165,16 @@ Rollback must revert the workflow and documentation and remove or replace that r
 same reviewed operation; removing only the YAML while leaving the required context would intentionally
 block merges, while removing only enforcement would weaken FR-020.
 
+T003 adds release automation, metadata, and packaging only; it does not change the CLI behavior or its
+version. Reusable CI remains backward-compatible with pull requests and suppresses the custom PR report
+for `workflow_call`. Production tags must exactly equal `v<workspace version>` and identify a commit
+reachable from `origin/main`; only `v<version>-rehearsal.<positive integer>[.gate-failure]` tags may run
+from a review branch. Existing tags/releases are never overwritten. Rollback does not rewrite or delete
+published artifacts: demote the faulty GitHub release, restore the previous release as latest, verify
+its recorded SHA-256, and yank only the faulty crate versions. Published crate downloads already in use
+cannot be recalled. The detailed operator procedure and draft/public failure recovery live in
+`docs/release.md`.
+
 Rolling back T000 removes the workflow and validation additions together. Once later tasks depend on
 them, rollback requires reverting dependent changes or retaining the schemas until those dependents
 are removed. Published artifacts are never mutated to make a rollback appear compatible.
@@ -160,7 +191,7 @@ are removed. Published artifacts are never mutated to make a rollback appear com
 | FR-011–FR-015 / SC-006–SC-007, SC-009 | Later contract, security, and evidence | Revision mismatch, hash replay, and credential canaries | Stale evidence rejected; hashes replay; no canary persists |
 | FR-016–FR-019 / SC-008 | Later adapter and evaluation | Improving, regressed, malformed, timeout, and rollback fixtures | Only a passing candidate promotes; rollback restores hash |
 | FR-020 / SC-002 | Pull request and negative workflow | Static YAML/actionlint checks; all aggregate result combinations; actual PR Rust/SDD jobs; `main` ruleset inspection | All required commands run with locks/caches; any non-success dependency fails the aggregate; the required context is enforced and remote checks are green |
-| FR-020–FR-021 / SC-010 | Later release rehearsal | Required CI gates and repeated tagged build | Failure blocks merge/publication; checksum reproduces |
+| FR-020–FR-021 / SC-010 | Release unit, static workflow, and live rehearsal | Invalid tags/changelog, deterministic archive fixtures, actionlint, two local builds, successful and `.gate-failure` test-tag runs, crates dry-run, absent rehearsal releases | Both builds produce identical raw/archive SHA-256; every failed required check or injected gate prevents publication; rehearsal receives no registry credential and creates no release |
 
 ## Rollout and Rollback
 
@@ -172,6 +203,14 @@ T002 rolls out through a pull request based on `main` after PR #20 merged. The w
 by that pull request itself. After the aggregate context exists, enable it in the existing `main`
 ruleset and read the ruleset back. A green local run alone never activates or proves enforcement.
 Rollback follows the coordinated workflow/ruleset procedure above and leaves T001 compilation intact.
+
+T003 starts from the still-open T002 review branch, so its pull request is stacked on
+`ci/t002-pull-request` rather than hiding T002 changes inside a `main`-based diff. The release workflow
+runs from two unique rehearsal tags on the T003 commit: one must succeed with matching hashes and no
+release, and one must fail at the injected gate with no release. After maintainer review and T002
+merges, retarget the T003 pull request to `main`; do not create a production tag until the merged commit
+is accepted on `main` and a scoped crates.io publish token is configured. No production publication is
+part of the rehearsal.
 
 ## Open Risks
 
@@ -185,17 +224,23 @@ Rollback follows the coordinated workflow/ruleset procedure above and leaves T00
 | Compile-only crates are mistaken for runtime completion | False SC-004 confidence | Keep runtime commands absent and record the deterministic fixture as pending T020 |
 | Fork token cannot create the custom test check | Missing report despite executed tests | Keep fork execution read-only; use the required aggregate/Rust job and job log, never elevate to `pull_request_target` |
 | Repository ruleset and workflow drift apart | Merges become unprotected or permanently blocked | Test the aggregate context in workflow regression tests and inspect the live ruleset during T002 verification and rollback |
+| Future dependencies embed host paths or nondeterministic data | Identical sources produce different artifacts | Remap workspace/Cargo paths, pin compiler/target/profile, use clean target directories, compare raw and archive hashes; stop publication on mismatch |
+| Registry upload partially succeeds or final draft promotion fails | A draft or subset of crates exists without a public release | Keep the draft private, record the failed run, inspect published versions, resume remaining packages exactly as documented; never replace an uploaded asset |
+| Rehearsal is mistaken for production registry/rollback evidence | False confidence in credentials or public recovery | Rehearsal has no registry secret and creates no release; record production token setup, real crate publication, and real public rollback as unexecuted until an actual release |
+| Different host distributions/linkers produce different bytes | A local hash does not match the CI release | Claim reproducibility only for repeated clean builds in pinned `ubuntu-24.04` CI; compare independent CI rehearsal tags and require a pinned build container before any future cross-host claim |
 
 ## Evidence Requirements
 
 T000 evidence covers only actual installation, integration, template resolution, validator tests,
 clean validation, and diff review. T001 evidence additionally covers the installed compiler identity,
 locked workspace checks, all eight compile smoke tests, formatting/lint checks, and a clean-export
-recheck. T002 evidence must distinguish expected pre-implementation test failure, executed local
-workflow/Rust/SDD checks, and the actual pull request/check/ruleset results. Runtime integration,
-security, recovery, benchmark, and release checks remain unexecuted until their tasks. Neither T000 nor
-T001 evidence may be presented as evidence for SC-004 through SC-010; T002 does not claim the release
-rehearsal required by SC-010.
+recheck. T002 evidence distinguishes expected pre-implementation test failure, executed local
+workflow/Rust/SDD checks, and the actual pull request/check/ruleset results. T003 evidence must record
+its own test-first failure, static and pure unit tests, local build hashes, crates dry-run, both remote
+test-tag run URLs/results, the injected failure's absent release, and final PR checks. Runtime
+integration, security, recovery, and benchmark checks remain unexecuted until their tasks. Production
+registry publication and public rollback are not claimed from a rehearsal. Neither T000 nor T001
+evidence may be presented as evidence for SC-004 through SC-010; T002 alone does not satisfy SC-010.
 
 ## Complexity Tracking
 
