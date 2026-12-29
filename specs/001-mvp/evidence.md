@@ -288,8 +288,8 @@ production registry publication and public rollback were not executed.
   Follow-up regressions require Task lease/session IDs to match the created ownership records, prove
   same-event dependency release is independent of projection vector order, and return the original
   event before validating an unsupported duplicate payload. `cargo publish --workspace --dry-run
-  --locked --allow-dirty` packaged and verified all eight crates, including storage's package-local SQL
-  migration; no registry upload occurred.
+  --locked` on a clean committed checkout packaged and verified all eight crates, including storage's
+  package-local SQL migration; no registry upload occurred.
 
 - **Full local Rust gates**: `cargo check --workspace --locked`; `cargo fmt --all --check`;
   `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`; and
@@ -348,6 +348,16 @@ production registry publication and public rollback were not executed.
   architecture validated, integration status was `OK`, and the three overrides resolved. The export
   contained no provider credentials or external runtime service dependency. Earlier clean exports were
   superseded by this final remediation snapshot and are not presented as final evidence.
+
+### Remote pull request checks
+
+- **Implementation PR**: [#24](https://github.com/ai-sintera/sintera/pull/24), commit
+  `dcccac11ab1b6b0e66388d016edf0ea8c9249836`, [run
+  52476395336](https://github.com/ai-sintera/sintera/actions/runs/52476395336).
+- **Result**: Passed, 4/4 checks: `Rust quality and tests`, `SDD contracts and architecture`,
+  `Workspace test results`, and `Required PR checks`. GitHub reported the non-draft PR as `MERGEABLE`
+  with `mergeStateStatus: CLEAN`. Merge was not performed. The subsequent evidence-only commit remains
+  subject to the same required workflow and is reported separately rather than assumed successful.
 
 ## Defects found and corrected during verification
 
@@ -413,8 +423,8 @@ production registry publication and public rollback were not executed.
 
 ## Reviewer decision
 
-- **Verdict**: T000, T001, T002, T003, and the local T010 acceptance checks passed. T010's pull request
-  and final remote CI result are recorded separately below when available; no independent final verdict
-  has been issued, and the MVP remains active and incomplete.
+- **Verdict**: T000, T001, T002, T003, and T010 acceptance checks passed. PR #24's implementation CI
+  passed 4/4 and is recorded above; its evidence-only follow-up is subject to the same required workflow.
+  No independent final verdict has been issued, and the MVP remains active and incomplete.
 - **Reviewer**: Implementing agent, self-check only
 - **Timestamp**: 2026-12-29 (UTC)
