@@ -1,6 +1,6 @@
 # Data Model: Sintera MVP
 
-**Status**: Initial versioned boundary for contract and implementation review
+**Status**: T010 implements Run, Task, AgentSession, Lease, events, and replay; Skill and Experiment behavior remains assigned to T040
 
 ## Identity and common rules
 
@@ -50,9 +50,13 @@ and optional lease, worker, and result identity.
 | `blocked` | `ready`, `failed`, `cancelled` |
 | `succeeded`, `failed`, `cancelled` | terminal |
 
-A cycle or duplicate key rejects the whole graph. A failed dependency blocks descendants unless a
-later contract explicitly defines another policy. Retry increments `attempt`; exceeding the run's
-recovery budget moves the task to `failed`.
+An empty graph, a cycle, a duplicate key, or a dependency on an unknown key rejects the whole graph
+before execution. Root tasks enter `ready`; all other tasks begin in `pending`. A failed or cancelled
+dependency blocks descendants unless a later contract explicitly defines another policy. `attempt`
+starts at zero and increments exactly once for every claim, including the first. `retry_wait` preserves
+that count and the next claim increments it. `recovery_budget` counts retries after the initial claim:
+when the current attempt has exhausted that budget, the task moves to `failed` with
+`recovery_budget_exhausted` instead of being requeued.
 
 ## AgentSession
 

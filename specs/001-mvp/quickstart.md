@@ -1,7 +1,8 @@
 # Quickstart: Sintera Development
 
-This quickstart covers the T000 development workflow and the T001 compile-only Rust workspace. The
-runtime behavior and the `sintera run` command are introduced by later tasks and are not yet available.
+This quickstart covers the T000 development workflow, T001 workspace boundaries, and T010 domain and
+SQLite storage behavior. Agent execution and the `sintera run` command are introduced by later tasks
+and are not yet available.
 
 ## Prerequisites
 
@@ -46,7 +47,25 @@ Expected results:
 
 - `rustup show active-toolchain` reports `1.101.0` for the host platform.
 - Cargo checks all eight initial crates without updating `Cargo.lock`.
-- All eight compile-only smoke tests pass. No runtime fixture or provider behavior is executed.
+- The workspace suite passes, including domain/storage tests and the original crate smoke tests. No
+  agent execution fixture or provider behavior is executed.
+
+## Check domain transitions and durable replay
+
+```bash
+cargo test -p sintera-domain --all-features --locked
+cargo test -p sintera-storage --all-features --locked
+```
+
+These tests exercise every documented Run, Task, AgentSession, and Lease edge, graph rejection and
+readiness rules, bounded attempts, and stable error codes. Storage tests create isolated temporary
+SQLite databases and cover migration version 1, WAL mode, atomic rollback, repeated event/request IDs,
+close/reopen replay, sequence gaps, and modified event hashes. No provider credential or external
+service is used. Replay fails closed on corruption; tests never rewrite an event log to make it valid.
+
+Migration rollback is code- and data-aware: before real data exists, revert the T010 code and remove
+the new local database. After event data exists, preserve the database and restore compatible code or
+follow an explicit backup/recovery procedure rather than deleting the audit log.
 
 ## Run negative validation tests
 
@@ -71,7 +90,7 @@ report; local success is not a substitute for those remote checks.
 2. Read `research.md` and `decisions/ADR-001.md` for sources and technical decisions.
 3. Inspect `architecture.yaml`, `data-model.md`, and `contracts/` before runtime implementation.
 4. Use `tasks.md` for dependency order and the verification matrix.
-5. Use `evidence.md` to distinguish executed T000 checks from pending runtime evidence.
+5. Use `evidence.md` to distinguish executed T000–T003 and T010 checks from pending runtime evidence.
 
 ## Roll back the bootstrap
 

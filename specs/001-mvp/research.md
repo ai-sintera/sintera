@@ -135,6 +135,30 @@ versions and hashes are locked in `uv.lock`; no source from these projects is co
   Rollback preserves tags/assets, demotes the faulty release and yanks only affected crate versions;
   the previous accepted artifact remains the restoration source.
 
+### D10. Pin small Rust domain and SQLite dependencies for T010
+
+- **Decision**: Use exact crate versions `serde 1.0.230` (MIT OR Apache-2.0,
+  https://github.com/serde-rs/serde) for entity serialization, `serde_json 1.0.157` (MIT OR Apache-2.0,
+  https://github.com/serde-rs/json) for deterministic JSON event payloads, `time 0.3.55`
+  (MIT OR Apache-2.0, https://github.com/time-rs/time) for RFC 3339 timestamps, `sha2 0.10.9`
+  (MIT OR Apache-2.0, https://github.com/RustCrypto/hashes) for event hashes, and `rusqlite 0.44.0`
+  (MIT, https://github.com/rusqlite/rusqlite) with `default-features = false` and `bundled` for the
+  SQLite boundary. Cargo.lock records the complete transitive versions and registry checksums.
+- **Source and compatibility**: crates.io package metadata records Rust MSRVs of 1.71 for serde and
+  serde_json, 1.88 for time, and 1.89 for rusqlite; all are compatible with the pinned Rust 1.101.0.
+  The selected rusqlite release uses libsqlite3-sys 0.41.0 (MIT), whose bundled SQLite 3.55.0
+  amalgamation identifies upstream check-in `c63252be05c68d554991a6c822b67595ea35` and the SQLite
+  public-domain dedication. No upstream source code is copied manually into the repository. All 38
+  registry packages in Cargo.lock were inspected through Cargo metadata; none has an unknown license.
+  Bundling avoids depending on an arbitrary host SQLite installation.
+- **Consequence**: `domain` remains independent of every Sintera crate and owns canonical event hash
+  computation. `storage` alone depends on SQLite, applies the checked-in migration before use, enables
+  foreign keys and WAL for file databases, and commits each event with its projections. Replay verifies
+  sequence continuity, previous hashes, and event hashes before returning reconstructed state. Adding
+  or upgrading a direct dependency requires a research/manifest review and a locked full-workspace
+  rerun. JSON contract schemas remain unchanged; internal projection payloads live inside the existing
+  event `data` object and do not alter its envelope version.
+
 ## Data boundary changes
 
 T000 adds documentation and validation only; it creates no runtime database and stores no user
@@ -149,6 +173,12 @@ they must keep them out of other evidence. T003 persists only the CLI bytes, sou
 and hashes in release assets; rehearsal output stays in the runner and step summary. The crates token
 is present only in the production token-preflight and registry steps, is passed through the environment
 rather than command arguments, and is absent from rehearsal and verification jobs.
+
+T010 introduces the first runtime database: migration-versioned SQLite event storage and JSON
+projections for the four implemented entities. It stores no provider credentials, optimizer input, or
+arbitrary repository content. Internal projection snapshots are carried in the existing event `data`
+object, hashed with their envelope, and checked during replay. Skill, Experiment, trajectory, and
+optimizer persistence remain later boundaries.
 
 ## Expected failure modes and measurements
 

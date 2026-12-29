@@ -1,12 +1,13 @@
 # Evidence: Sintera MVP
 
-**Scope**: Executed T000 workflow bootstrap/validation, T001 Rust workspace, T002 pull request CI, and T003 release rehearsal checks
-**Verification date**: 2026-12-27
+**Scope**: Executed T000 workflow bootstrap/validation, T001 Rust workspace, T002 pull request CI, T003 release rehearsal, and T010 domain/durable-state checks
+**Verification date**: 2026-12-29
 
 T001 adds executed compiler, workspace build, and compile-only smoke-test evidence. T002 adds live PR
-checks, and T003 adds local plus two remote release rehearsals. Runtime behavior, integration, recovery,
-and benchmark evidence remains pending in `tasks.md`; production registry publication and public rollback
-were not executed.
+checks, and T003 adds local plus two remote release rehearsals. T010 adds deterministic four-entity
+transitions, dependency graphs, SQLite migration/transaction/idempotency checks, and verified restart
+replay. Agent execution, recovery orchestration, and benchmark evidence remains pending in `tasks.md`;
+production registry publication and public rollback were not executed.
 
 ## Build and toolchain
 
@@ -256,6 +257,88 @@ were not executed.
   results. Ran project `speckit-converge` for T003; zero missing, partial, contradicting, or unrequested
   findings remained. No extension hooks were installed.
 
+## T010 domain entities and durable replay
+
+### Test-first and local acceptance
+
+- **Test-first command before implementation**: `cargo test -p sintera-domain -p sintera-storage
+  --all-features` from the repository root.
+- **Result**: Expected failure with unresolved imports for the new domain API. The run also resolved and
+  locked 38 registry packages before compilation stopped. It demonstrated that the new transition,
+  graph, event, migration, transaction, and replay tests could not pass against the T001 placeholders.
+
+- **Final domain/storage command**: `cargo test -p sintera-domain -p sintera-storage --all-features
+  --locked`.
+- **Result**: Passed, 40/40 tests: 21 domain and 19 storage tests. The Run 10-state and Task 9-state
+  matrices exercise every allowed and rejected pair; AgentSession covers its complete seven-state table.
+  Additional cases pin candidate immutability, terminal timestamps, stable error strings, guarded
+  success, claim/attempt semantics, bounded retry exhaustion, active-generation heartbeat/output rules,
+  lease expiry/release, single-run graph membership, empty/duplicate/unknown/cyclic graphs, deterministic
+  admission, dependency propagation, and prevention of manual or stored `Ready` bypasses.
+
+- **Storage acceptance cases**: Migration version 1 and WAL mode, refusal of an unknown newer schema
+  before journal changes, strict projection versions and unknown-field rejection, atomic rollback,
+  initial/immutable/transition validation against prior durable state, cross-run move rejection, and
+  current Task/Session/Lease generation associations. Duplicate event/request IDs return the original
+  event, including two concurrent connections using immediate transactions; the concurrent regression
+  also passed 10/10 repeated runs. Reopened projections equal
+  verified replay. Tests cover sequence gaps, modified hashes, mirrored run metadata, and refusal to
+  append after pre-existing corruption. Positive cases execute the full claim, active session,
+  heartbeat/renew, candidate verification, complete/release, and terminal recovery-exhaustion paths.
+
+- **Full local Rust gates**: `cargo check --workspace --locked`; `cargo fmt --all --check`;
+  `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`; and
+  `cargo test --workspace --all-features --locked`.
+- **Result**: All passed on Rust 1.101.0. The workspace suite passed 46/46 tests: the 40 behavior tests
+  plus six remaining compile-only crate smoke tests. Formatting, Clippy, and locked compilation were
+  clean.
+
+- **SDD and regression gates**: `./scripts/validate-sdd`; `uv lock --check`; full Python `unittest`
+  discovery; `py_compile` for the existing helpers/tests; `bash -n scripts/validate-sdd`; `specify
+  integration status`; all three project override resolutions; and `git diff --check`.
+- **Result**: All passed. SDD validation checked 11 unchanged public contracts plus the updated
+  architecture and FR/SC traceability; all 35/35 Python tests passed, integration status was `OK`, and
+  every override resolved. An initial resolver invocation used `spec` rather than the actual template
+  name `spec-template`; the corrected documented names resolved successfully and no project file was
+  changed by that invocation.
+
+### Dependency and boundary review
+
+- **Commands**: `cargo tree --workspace --locked` and Cargo metadata license extraction for every
+  registry package.
+- **Result**: `sintera-domain` imports no other Sintera crate. `sintera-storage` imports only the
+  declared `sintera-domain` boundary plus its locked external dependencies. All 38 registry packages
+  report recognized licenses; no unknown license was found. Direct versions match `research.md`.
+  libsqlite3-sys 0.41.0 bundles SQLite 3.55.0 at upstream check-in
+  `c63252be05c68d554991a6c822b67595ea35`; its public-domain dedication and the wrapper MIT license
+  were inspected. Cargo.lock contains exact versions and registry checksums.
+
+### Scoped review and convergence
+
+- **Review**: An independent read-only reviewer identified nine concrete correctness findings: cross-run
+  task movement, append after log corruption, mirrored metadata corruption, wrong Lease/Session
+  association, concurrent idempotency, unsupported projection versions, unknown event fields,
+  mixed-run graphs, and unguarded Task success. T901–T905 track their remediation; T906 additionally
+  prevents journal changes before an unsupported database version is rejected.
+- **Verification**: Each finding has a targeted regression. Five storage regressions were observed
+  failing before the transition/migration fixes; all now pass together with the remaining review cases.
+  The first scoped Converge also identified unvalidated stored transitions as CRITICAL. After the fixes,
+  a second scoped Converge checked T010 and T901–T906 and returned zero findings without modifying
+  `tasks.md`. No independent final MVP verdict is inferred from this scoped review.
+
+### Clean staged-export verification
+
+- **Command**: Staged all final T010/remediation files, checked `git diff --cached --check`, exported the
+  complete index with `git checkout-index` into the new empty directory
+  `/tmp/sintera-t010-release.FhI6u5`, then ran the full locked Rust check/format/Clippy/test set,
+  `UV_PYTHON=3.11.14 uv sync --frozen --group sdd`, SDD validation, lock check, full Python tests,
+  Spec Kit integration, and all template resolutions.
+- **Result**: Passed without the working-tree target directory or virtual environment. The committed
+  toolchain selected Rust 1.101.0, all 46/46 Rust and 35/35 Python tests passed, all 11 contracts and
+  architecture validated, integration status was `OK`, and the three overrides resolved. The export
+  contained no provider credentials or external runtime service dependency. Earlier clean exports were
+  superseded by this final remediation snapshot and are not presented as final evidence.
+
 ## Defects found and corrected during verification
 
 1. The first implementation run exposed a `TypeError` in required-file collection construction and a
@@ -275,16 +358,29 @@ were not executed.
 5. The first T003 actionlint run rejected `runner.temp` in job-level environment syntax. The release
    output path now uses `run_id` and `run_attempt`; both workflows passed on rerun. Two initial test
    fixture SHA-256 literals were also corrected to the actual standard hashes; all 35 tests then passed.
+6. The first T010 implementation compile exposed missing direct serde linkage and SQLite's signed
+   integer boundary for u64 fields. Storage now declares serde directly and uses checked u64-to-i64
+   conversions. A graph assertion also incorrectly expected keys from an ID-returning method; the test
+   was corrected without changing the implementation.
+7. Self-review found that `TaskGraph::transition_task(..., Ready)` could bypass unfinished or failed
+   dependencies. A dedicated regression first reproduced the invalid success, then the graph guard was
+   added. The final complete domain, storage, workspace, and clean-export suites all passed.
+8. Independent review and Converge subsequently found unvalidated stored transitions, cross-run and
+   corruption paths, generation mismatches, concurrent idempotency, version/unknown-field gaps, mixed-run
+   graphs, and unguarded success. T901–T906 were added and completed; the final scoped Converge reported
+   zero remaining findings.
 
 ## Known limitations
 
 - At the T000 checkpoint no Rust workspace existed, so its evidence correctly excluded Cargo checks.
-  T001 supplies workspace build and compile-only smoke-test evidence, and T003 packages that CLI, but no
-  domain behavior, runtime command, provider, optimizer, or durable storage has been implemented.
-- The eight smoke tests prove only that their crates compile. Runtime integration, deterministic
-  execution, schema-valid trajectory generation, security boundaries, killed-worker recovery,
-  candidate hash replay, and held-out SkillOpt evaluation were not run and remain assigned to later
-  tasks. SC-004 through SC-009 remain unsatisfied; T003 satisfies only the SC-010 release rehearsal.
+  T001 supplied workspace build and compile-only smoke-test evidence, and T003 packaged that CLI. T010
+  now implements the four domain entities and durable event/projection storage, but no agent runtime
+  command, provider adapter, optimizer, or production database has been introduced.
+- The remaining six non-domain/storage crates still have compile-only smoke tests. Runtime integration,
+  deterministic agent execution, schema-valid trajectory generation, security boundaries, killed-worker
+  recovery orchestration, candidate evidence replay, and held-out SkillOpt evaluation were not run and
+  remain assigned to later tasks. T010 verifies domain and event-log replay only; it does not satisfy
+  end-to-end SC-004 through SC-009. T003 satisfies only the SC-010 release rehearsal.
 - Static schema and architecture validation does not prove runtime behavior.
 - The T000 clean export test used the staged Git index and a new empty directory, not a second
   networked clone. The pinned Spec Kit installation itself was tested from its official remote source.
@@ -297,13 +393,14 @@ were not executed.
 - No production GitHub release, crates.io upload, registry failure, or public rollback was executed.
   Dry runs and rehearsal runs do not prove the configured registry credential or production recovery.
   Rollback documentation was inspected, and local checksum restoration mechanics were executed.
-- An independent reviewer verdict for T000, T001, T002, T003, or the complete MVP has not been issued;
-  this evidence is an implementing-agent self-check.
+- An independent reviewer verdict for T000, T001, T002, T003, T010, or the complete MVP has not been
+  issued; this evidence is an implementing-agent self-check. Any scoped read-only review is not a
+  substitute for the final independent MVP verdict.
 
 ## Reviewer decision
 
-- **Verdict**: T000, T001, T002, and T003 acceptance checks passed. PRs #21 and stacked #22 are ready for
-  maintainer/independent review; no independent final verdict has been issued, and the MVP remains
-  active and incomplete.
+- **Verdict**: T000, T001, T002, T003, and the local T010 acceptance checks passed. T010's pull request
+  and final remote CI result are recorded separately below when available; no independent final verdict
+  has been issued, and the MVP remains active and incomplete.
 - **Reviewer**: Implementing agent, self-check only
-- **Timestamp**: 2026-12-27 (UTC)
+- **Timestamp**: 2026-12-29 (UTC)

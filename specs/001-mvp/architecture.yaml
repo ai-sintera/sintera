@@ -27,6 +27,10 @@ modules:
     status: new
     purpose: Validate release identity and build deterministic CLI artifacts without registry credentials
     mayImport: []
+  - path: migrations/
+    status: new
+    purpose: Versioned SQLite event, projection, and idempotency schema migrations
+    mayImport: []
   - path: crates/domain/
     status: new
     purpose: Domain entities, state transitions, policy inputs, and stable error codes

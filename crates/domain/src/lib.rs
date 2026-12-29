@@ -1,9 +1,16 @@
-//! Domain entities, state transitions, policy inputs, and stable error codes.
-//!
-//! Domain behavior is implemented in T010; this crate currently establishes its boundary only.
+//! Domain entities, deterministic state transitions, graph validation, stable error codes,
+//! and canonical event hashing. This crate imports no other Sintera crate.
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn crate_compiles() {}
-}
+mod error;
+mod event;
+mod graph;
+mod model;
+
+pub use error::{DomainError, DomainResult, ErrorCode};
+pub use event::{Event, NewEvent};
+pub use graph::{TaskGraph, WaitReason};
+pub use model::{
+    AgentSession, AgentSessionState, Lease, LeaseReleaseReason, Run, RunState, SCHEMA_VERSION,
+    Task, TaskRole, TaskState,
+};
+pub use time::OffsetDateTime;
