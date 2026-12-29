@@ -1,9 +1,9 @@
 # Feature: Sintera MVP
 
-**Feature Branch**: `ci/t003-release`
+**Feature Branch**: `feat/t010-domain-state`
 **Created**: 2026-12-27
-**Status**: Active; T000–T003 complete, later runtime implementation pending
-**Source**: `docs/architecture.md`, `docs/roadmap.md`, `docs/sdd.md`, and tasks T000–T003
+**Status**: Active; T000–T003 and T010 complete, T020 local execution is next
+**Source**: `docs/architecture.md`, `docs/roadmap.md`, `docs/sdd.md`, tasks T000–T003, and issue #8 (T010)
 
 ## Problem
 
@@ -257,8 +257,8 @@ restores the previous accepted version.
 |---|---|---|
 | FR-001–FR-003 / SC-001–SC-003 | Clean bootstrap, template resolution, required-artifact and negative validator tests | `evidence.md` T000 sections |
 | FR-004 / SC-004 | Architecture import validation, T001 workspace compilation/smoke tests, and the later deterministic fixture | T001 workspace checks passed; SC-004 execution and trajectory evidence pending T010/T020 |
-| FR-005–FR-007 / SC-004 | Deterministic end-to-end fixture, scheduler, and worktree tests | Pending T010/T020 |
-| FR-008–FR-010 / SC-005 | Lease, restart, late-result, bounded retry, and operator-control fixtures | Pending T030.1 |
+| FR-005–FR-007 / SC-004 | T010 domain/graph tests followed by deterministic end-to-end execution and worktree fixtures | T010 transition/graph checks passed locally; SC-004 execution and trajectory evidence pending T020 |
+| FR-008–FR-010 / SC-005 | T010 lease/session generation tests followed by restart, late-result, bounded retry, and operator-control fixtures | T010 domain and durable replay checks passed locally; end-to-end recovery evidence pending T030.1 |
 | FR-011–FR-013 / SC-006–SC-007 | Candidate mismatch, independent review, immutable evidence, and hash replay | Pending T030.2 |
 | FR-014–FR-015 / SC-009 | Canonical trajectory and credential-canary security tests | Pending T020/T040.2 |
 | FR-016–FR-019 / SC-008 | Immutable registry, adapter rejection, held-out evaluation, and rollback fixtures | Pending T040 |

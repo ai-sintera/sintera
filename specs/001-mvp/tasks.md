@@ -3,7 +3,7 @@
 **Feature**: `001-mvp`
 **Input**: `spec.md`, `research.md`, `data-model.md`, `architecture.yaml`, `contracts/`, `plan.md`
 **Source of process**: `docs/sdd.md`
-**Status**: Active; T000–T003 complete, later runtime tasks pending
+**Status**: Active; T000–T003 and T010 complete, later runtime tasks pending
 
 Every task has stable FR/SC references, exact write territory, dependencies, tests, acceptance, and an
 owner role. `[P]` marks disjoint work that can run in parallel after its dependencies complete.
@@ -231,17 +231,31 @@ MVP verdict.
 **Independent Test**: `sintera run --repository <fixture> --brief <brief> --wait` with a deterministic
 provider produces a candidate, canonical trajectory, independent checks/review, and matching evidence.
 
-- [ ] T010 Implement domain entities, transitions, transactions, and error codes
-  - **FR**: FR-005, FR-006, FR-008, FR-016
+- [x] T010 Implement domain entities, transitions, transactions, and error codes
+  - **FR**: FR-005, FR-006, FR-008
   - **SC**: SC-004, SC-005
-  - **Input**: `data-model.md`, run/task/lease/event/skill contracts
+  - **Input**: `data-model.md`, run/task/lease/event contracts
   - **Paths**: `crates/domain/`, `crates/storage/`, `migrations/`, domain/storage tests
   - **Depends on**: T001, T000.11
-  - **Tests**: Every allowed and invalid transition, cycle/duplicate graph, idempotency, restart replay
-  - **Acceptance**: Run, Task, AgentSession, Lease, Skill, and Experiment rules match the model;
-    invalid transitions return stable errors and transaction tests pass
+  - **Constrained fields**: `Run.state`, `Run.candidate_revision`, `Run.finished_at`,
+    `Run.concurrency_limit`; `Task.key`, `Task.depends_on`, `Task.state`, `Task.attempt`,
+    `Task.lease_id`, `Task.claimed_by`, `Task.result_id`; `AgentSession.state`,
+    `AgentSession.generation`, `AgentSession.last_heartbeat`; `Lease.generation`, `Lease.expires_at`,
+    `Lease.released_at`, `Lease.release_reason`; event sequence and hash fields from
+    `Event.previous_hash` and `Event.event_hash`
+  - **Tests**: Every allowed and invalid Run/Task/AgentSession/Lease transition, terminal and
+    retryable states, candidate immutability, empty/cyclic/duplicate/unknown-dependency graphs,
+    deterministic readiness, claim attempts and recovery budgets, heartbeat/stale-generation rules,
+    event/projection rollback, event/request idempotency, restart replay, sequence gaps, and hash
+    disagreement
+  - **Acceptance**: Run, Task, AgentSession, and Lease rules match the model; invalid transitions return
+    stable errors; one event and all of its projection changes commit atomically; duplicate event or
+    request identities do not mutate twice; reopened projections equal verified event replay and
+    corruption stops replay. Skill and Experiment behavior remains assigned to T040; end-to-end
+    SC-004/SC-005 execution and recovery evidence remains assigned to T020/T030
   - **Owner**: Implementer
-  - **Evidence**: Pending
+  - **Evidence**: Passed; see `evidence.md` T010 local and clean-export results. Remote PR CI is recorded
+    separately after execution; this task does not claim end-to-end SC-004/SC-005 completion
 
 - [ ] T020 Implement isolated local execution and canonical trajectories
   - **FR**: FR-005, FR-006, FR-007, FR-008, FR-014, FR-015
@@ -400,3 +414,16 @@ logically parallel after design but both review the same manifest, so they are s
 single-session implementation. T030.1 and T030.2 may proceed in parallel only with explicit ownership
 of shared coordinator/storage paths; otherwise implement sequentially. No child session is required
 by this plan.
+
+## Phase 7: Convergence
+
+- [x] T901 Validate every stored projection transition against the prior durable state before commit per Constitution I (contradicts)
+- [x] T902 Verify the complete event chain and mirrored SQLite metadata before append and replay per data-model.md Event and projection (contradicts)
+- [x] T903 Serialize concurrent idempotent appends and return the accepted event per plan: transaction idempotency (partial)
+- [x] T904 Reject unsupported projection versions and unknown persisted fields per Constitution II (partial)
+- [x] T905 Enforce single-run graph membership and guarded task success per FR-005 and FR-006 (partial)
+- [x] T906 Refuse unsupported database versions before persistent journal changes per plan: migration strategy (partial)
+- [x] T907 Match Task lease/session identities to their projected Lease and AgentSession per FR-008 (partial)
+- [x] T908 Validate atomic dependency releases independently of projection vector order per FR-006 (partial)
+- [x] T909 Return accepted idempotent results before validating replacement payloads per plan: transaction idempotency (partial)
+- [x] T910 Package versioned crate dependencies and the SQL migration without breaking release dry runs per FR-020 (partial)

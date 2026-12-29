@@ -158,8 +158,10 @@ cargo test --workspace --locked
 ./scripts/validate-sdd
 ```
 
-These crates are compile-only foundations. Runtime commands and deterministic execution fixtures are
-introduced by later tasks.
+The domain crate implements deterministic Run, Task, AgentSession, and Lease transitions, dependency
+graphs, stable errors, and event hashing. The storage crate adds versioned SQLite WAL migrations,
+atomic event/projection transactions, idempotency, and verified replay. The remaining runtime crates
+are compile-only foundations; agent commands and deterministic execution fixtures arrive in later tasks.
 
 ## Documentation
 
@@ -170,4 +172,5 @@ introduced by later tasks.
 - [Pull request CI](docs/ci.md)
 - [Release CI/CD and rollback](docs/release.md)
 
-The repository currently contains compile-only runtime crate boundaries and versioned contracts. Runtime behavior is introduced in the roadmap order.
+The repository contains implemented T010 domain/storage behavior, compile-only boundaries for later
+runtime crates, and versioned contracts. Further runtime behavior is introduced in roadmap order.

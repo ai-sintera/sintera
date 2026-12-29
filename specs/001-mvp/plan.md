@@ -1,6 +1,6 @@
 # Implementation Plan: Sintera MVP
 
-**Branch**: `ci/t003-release` | **Date**: 2026-12-27 | **Spec**: [spec.md](./spec.md)
+**Branch**: `feat/t010-domain-state` | **Date**: 2026-12-29 | **Spec**: [spec.md](./spec.md)
 
 ## Summary
 
@@ -13,7 +13,12 @@ credentials, publishes the cargo test report as a GitHub check, and makes the ag
 `Required PR checks` context mandatory on `main`; it adds no runtime behavior. T003 reuses those exact
 checks for tags, builds the compile-only CLI twice from one immutable revision, compares binary and
 archive SHA-256 values, and publishes a draft GitHub release plus crates only after every gate passes.
-Rehearsal tags never receive registry credentials or create a release.
+Rehearsal tags never receive registry credentials or create a release. T010 implements the existing
+versioned domain model without changing its JSON contracts: pure deterministic state transitions and
+stable errors, dependency-graph validation, and immutable event envelopes in `domain`; SQLite WAL
+migrations, atomic event/projection transactions, request idempotency, and verified restart replay in
+`storage`. It does not add agent execution, provider adapters, scheduling loops, recovery workers, or
+promotion policy.
 
 ## Technical Context
 
@@ -27,10 +32,13 @@ pins actions/checkout 7.0.1, actions/github-script 9.0.0, astral-sh/setup-uv 10.
 Swatinem/rust-cache 2.9.3 by full source commit; uv 0.13.15 and Python 3.11.14 are selected explicitly.
 T003 adds no Action or Rust package dependency. Python 3.11+ standard-library `tomllib`, `hashlib`,
 `tarfile`, and `gzip` implement release metadata and deterministic packaging; the already pinned
-`actions/github-script` 9.0.0 performs draft/final release API calls.
+`actions/github-script` 9.0.0 performs draft/final release API calls. T010 pins serde 1.0.230,
+serde_json 1.0.157, time 0.3.55, sha2 0.10.9, and rusqlite 0.44.0 with bundled SQLite; exact transitive
+versions and checksums live in Cargo.lock and their licenses/compatibility are recorded in research.md.
 **Storage**: Versioned Markdown, YAML, TOML, and JSON in T000/T003; GitHub check output for the captured
 cargo test log in T002; immutable GitHub release assets and crates.io packages after T003 publication;
-planned SQLite WAL plus artifact filesystem for runtime tasks
+planned SQLite WAL plus artifact filesystem for runtime tasks; T010 introduces migration version 1 for
+events, run/task/session/lease projections, and per-run request idempotency
 **Testing**: Python `unittest`, JSON Schema and OpenAPI validation, template resolution checks; T001
 `cargo check --workspace --locked` plus eight compile-only smoke tests; T002 static workflow regression
 tests, aggregate-result simulations, actionlint, local Rust/SDD commands, and an actual pull request
@@ -71,6 +79,12 @@ write only in the tag release job; the crates token exists only in the productio
 steps. Runtime principles remain designed but their runtime evidence is pending and cannot be claimed by
 T001–T003.
 
+T010 passes the design gate for its four-entity scope. Domain methods own every documented transition,
+storage alone owns SQLite, no JSON contract changes or adapter paths were introduced, and migration,
+rollback, corruption, and idempotency behavior is explicit. Its evidence is limited to executed domain,
+transaction, replay, and regression checks; it does not claim the end-to-end SC-004/SC-005 fixtures or
+the independent final MVP verdict.
+
 ## Research and Design Artifacts
 
 - [Research](research.md): sources, versions, licenses, decisions, data boundaries, and failures.
@@ -110,14 +124,16 @@ specs/001-mvp/
   checklists/
   decisions/
 crates/
-  domain/             # T001 boundary; entities and transitions in T010
-  storage/            # T001 boundary; persistence in T010
+  domain/             # T010 entities, graph rules, transitions, errors, and event hashing
+  storage/            # T010 SQLite transactions, idempotency, projections, and replay
   coordinator/        # T001 boundary; scheduling and recovery in later tasks
   runner/             # T001 boundary; execution in T020
   evaluator/          # T001 boundary; verification in T030/T040
   skills/             # T001 boundary; registry and promotion in T040
   api/                # T001 library boundary
   cli/                # T001 binary boundary; operator commands in later tasks
+migrations/0001_initial.sql # canonical T010 event/projection/idempotency schema
+crates/storage/src/initial_migration.sql # package-local copy checked byte-for-byte by Python regression
 Cargo.toml              # workspace members, edition 2024, resolver 3, and Rust 1.101.0 MSRV
 Cargo.lock              # workspace-only lock file; no third-party Rust dependencies
 rust-toolchain.toml     # stable Rust 1.101.0 with rustfmt and clippy
@@ -145,7 +161,11 @@ second prose dependency list.
    both paths without credentials or public artifacts. Production publication creates a draft release,
    uploads its checksum/revision/notes/assets, publishes the locked workspace crates without another
    verification build, then marks the draft public. Record local and remote evidence independently.
-8. Implement T010-T030 domain, execution, recovery, and verification in dependency order.
+8. Implement T010 test-first in three layers: pure Run/Task/AgentSession/Lease transitions;
+   deterministic graph admission and wait reasons; then migration-backed event/projection
+   transactions, idempotent replay, and corruption rejection. Keep Skill/Experiment rules in T040,
+   coordinator scheduling, T020 agent execution, and T030 recovery orchestration out of this task.
+   Implement T020–T030 execution, recovery, and verification afterward in dependency order.
 9. Implement T040 skill optimization and promotion only after execution evidence is available.
 
 ## Compatibility and Migration
@@ -179,6 +199,15 @@ Rolling back T000 removes the workflow and validation additions together. Once l
 them, rollback requires reverting dependent changes or retaining the schemas until those dependents
 are removed. Published artifacts are never mutated to make a rollback appear compatible.
 
+T010 adds the first runtime database at migration version 1. Opening storage applies the checked-in
+migration once and refuses a newer unknown user version. Existing JSON contracts and their `1.0`
+version remain unchanged. Event and projection writes are atomic, repeated event/request identities
+return the original event, and replay never silently repairs gaps or hash disagreement. Rollback closes
+the database and reverts the domain, storage, migration, dependency, and evidence changes together;
+before any real MVP data exists this removes the local database. Once event data exists, reverting code
+does not delete or rewrite it: restore the previous code only with a compatible migration or an
+explicit backup/recovery procedure, preserving the hash-chained log for audit.
+
 ## Test Strategy
 
 | FR/SC | Test level | Fixture or command | Expected result |
@@ -188,6 +217,7 @@ are removed. Published artifacts are never mutated to make a rollback appear com
 | FR-003 / SC-003 | Static traceability | Compare spec IDs with architecture, tasks, and verification matrix | No missing, duplicate, or unknown IDs |
 | FR-004 / FR-020 | Architecture and compile smoke | Validate manifest imports; `cargo check --workspace --locked`; `cargo test --workspace --locked` | Eight declared crates compile on Rust 1.101.0; eight smoke tests pass; no undeclared adapter ownership |
 | FR-005–FR-010 / SC-004–SC-005 | Later Rust integration and recovery | Deterministic provider, killed worker, restart, pause/cancel | One valid run; bounded recovery; no stale mutation |
+| FR-005, FR-006, FR-008, FR-016 / SC-004–SC-005 (T010 foundation only) | Domain, transaction, migration, and restart replay | Exhaustive allowed/forbidden transition tables, duplicate/unknown/cyclic graphs, claim/retry budgets, stale session and lease rules, atomic rollback, repeated event/request IDs, file reopen, sequence gap and hash mutation | All valid edges pass; every invalid edge returns its stable code; graph admission is deterministic; duplicate submissions do not mutate state; replay equals projections or stops on corruption; end-to-end SC-004/SC-005 remain pending |
 | FR-011–FR-015 / SC-006–SC-007, SC-009 | Later contract, security, and evidence | Revision mismatch, hash replay, and credential canaries | Stale evidence rejected; hashes replay; no canary persists |
 | FR-016–FR-019 / SC-008 | Later adapter and evaluation | Improving, regressed, malformed, timeout, and rollback fixtures | Only a passing candidate promotes; rollback restores hash |
 | FR-020 / SC-002 | Pull request and negative workflow | Static YAML/actionlint checks; all aggregate result combinations; actual PR Rust/SDD jobs; `main` ruleset inspection | All required commands run with locks/caches; any non-success dependency fails the aggregate; the required context is enforced and remote checks are green |
@@ -212,6 +242,12 @@ merges, retarget the T003 pull request to `main`; do not create a production tag
 is accepted on `main` and a scoped crates.io publish token is configured. No production publication is
 part of the rehearsal.
 
+T010 rolls out through a pull request from current `main`; no runtime service or production database is
+deployed. Its migration is exercised in new temporary file databases, including close/reopen and forced
+corruption. Rollback follows the compatibility rules above and never deletes an event log to make a
+test or revert appear clean. Provider, recovery-worker, and held-out evaluation rollout remain deferred
+to their owning tasks.
+
 ## Open Risks
 
 | Risk | Impact | Mitigation or explicit deferral |
@@ -228,6 +264,9 @@ part of the rehearsal.
 | Registry upload partially succeeds or final draft promotion fails | A draft or subset of crates exists without a public release | Keep the draft private, record the failed run, inspect published versions, resume remaining packages exactly as documented; never replace an uploaded asset |
 | Rehearsal is mistaken for production registry/rollback evidence | False confidence in credentials or public recovery | Rehearsal has no registry secret and creates no release; record production token setup, real crate publication, and real public rollback as unexecuted until an actual release |
 | Different host distributions/linkers produce different bytes | A local hash does not match the CI release | Claim reproducibility only for repeated clean builds in pinned `ubuntu-24.04` CI; compare independent CI rehearsal tags and require a pinned build container before any future cross-host claim |
+| T010 state machine admits an undocumented edge | Later execution or recovery could persist invalid state | Derive exhaustive allowed/forbidden transition tests from data-model tables and keep mutations inside entity methods |
+| SQLite transaction partially applies an event or duplicate request mutates twice | Replay diverges from projections and stale work could be accepted | Exercise forced projection failure, event/request replay, close/reopen, and hash/sequence corruption; commit or roll back one transaction |
+| Bundled SQLite and new dependencies expand the supply chain | Unreviewed code or lock drift enters the runtime | Pin direct versions, review licenses/MSRVs, commit complete Cargo.lock checksums, run locked CI and clean-export checks |
 
 ## Evidence Requirements
 
@@ -239,7 +278,10 @@ workflow/Rust/SDD checks, and the actual pull request/check/ruleset results. T00
 its own test-first failure, static and pure unit tests, local build hashes, crates dry-run, both remote
 test-tag run URLs/results, the injected failure's absent release, and final PR checks. Runtime
 integration, security, recovery, and benchmark checks remain unexecuted until their tasks. Production
-registry publication and public rollback are not claimed from a rehearsal. Neither T000 nor T001
+registry publication and public rollback are not claimed from a rehearsal. T010 evidence must include
+its pre-implementation failure, exhaustive transition/graph tests, migration and transaction tests,
+idempotency and restart/corruption cases, strict Rust checks, SDD regressions, a clean staged export,
+and the final pull request checks. Neither T000 nor T001
 evidence may be presented as evidence for SC-004 through SC-010; T002 alone does not satisfy SC-010.
 
 ## Complexity Tracking
