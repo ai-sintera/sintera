@@ -2,7 +2,7 @@
 
 **Feature Branch**: `feat/t020-local-execution`
 **Created**: 2026-12-27
-**Status**: Active; T000–T003 and T010 complete, T020 implementation and clean-export checks pass, PR CI pending
+**Status**: Active; T000–T003, T010, and T020 complete, T030 is next; T020 evidence-only follow-up CI pending
 **Source**: `docs/architecture.md`, `docs/roadmap.md`, `docs/sdd.md`, tasks T000–T003, issue #8 (T010), and issue #9 (T020)
 
 ## Problem

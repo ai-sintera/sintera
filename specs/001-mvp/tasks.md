@@ -3,7 +3,7 @@
 **Feature**: `001-mvp`
 **Input**: `spec.md`, `research.md`, `data-model.md`, `architecture.yaml`, `contracts/`, `plan.md`
 **Source of process**: `docs/sdd.md`
-**Status**: Active; T000–T003 and T010 complete, T020 implementation and clean-export checks pass, PR CI pending
+**Status**: Active; T000–T003, T010, and T020 complete, T030 is next; T020 evidence-only follow-up CI pending
 
 Every task has stable FR/SC references, exact write territory, dependencies, tests, acceptance, and an
 owner role. `[P]` marks disjoint work that can run in parallel after its dependencies complete.
@@ -257,7 +257,7 @@ provider produces a candidate, canonical trajectory, independent checks/review, 
   - **Evidence**: Passed; see `evidence.md` T010 local and clean-export results. Remote PR CI is recorded
     separately after execution; this task does not claim end-to-end SC-004/SC-005 completion
 
-- [ ] T020 Implement isolated local execution and canonical trajectories
+- [x] T020 Implement isolated local execution and canonical trajectories
   - **FR**: FR-005, FR-006, FR-007, FR-008, FR-014, FR-015
   - **SC**: SC-004, SC-009
   - **Input**: T010 entities, provider/harness boundaries, trajectory contract, and ADR-002
@@ -270,7 +270,7 @@ provider produces a candidate, canonical trajectory, independent checks/review, 
     redacted trajectories. Final independent verification/evidence remains T030.2; full SC-005 remains
     T030.1
   - **Owner**: Implementer
-  - **Evidence**: Pending
+  - **Evidence**: Passed; see `evidence.md` T020 local, clean-export, and PR #25 implementation checks
 
 - [x] T020.1 Finalize additive provider, CLI, and architecture contracts
   - **FR**: FR-005, FR-007, FR-014, FR-015
@@ -375,7 +375,7 @@ provider produces a candidate, canonical trajectory, independent checks/review, 
   - **Owner**: Implementer
   - **Evidence**: Passed locally; see `evidence.md` T020 CLI fixture and generated JSON Schema/hash checks
 
-- [ ] T020.8 Verify T020 and record scoped evidence
+- [x] T020.8 Verify T020 and record scoped evidence
   - **FR**: FR-005, FR-006, FR-007, FR-008, FR-014, FR-015, FR-020
   - **SC**: SC-004, SC-009
   - **Input**: T020.1–T020.7 implementation and issue #9 acceptance criteria
@@ -387,7 +387,8 @@ provider produces a candidate, canonical trajectory, independent checks/review, 
   - **Acceptance**: Every issue #9 criterion has executed evidence; unchecked T030/T040 gates remain
     explicit and no overall MVP or final evidence-bundle completion is claimed
   - **Owner**: Verifier
-  - **Evidence**: Pending
+  - **Evidence**: Passed; see `evidence.md` T020 clean export and PR #25 run 52500943469; evidence-only
+    follow-up remains subject to the same required workflow
 
 - [ ] T030.2 Implement SHA-pinned independent verification and immutable evidence
   - **FR**: FR-011, FR-012, FR-013
