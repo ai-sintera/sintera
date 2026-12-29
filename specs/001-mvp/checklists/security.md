@@ -36,6 +36,19 @@
 - [x] Draft creation precedes crates, public finalization follows crates, and rollback preserves published
   tags/assets while restoring the previous verified artifact and yanking only faulty crate versions.
 
+## T020 local execution
+
+- [x] Canonical worktree, traversal, final/parent symlink, `.git` redirection, and pre-creation root
+  containment tests pass without outside writes.
+- [x] Provider process uses an exact executable with no shell, cleared environment, bounded input/output,
+  monotonic timeout, process-group termination after timeout or leader exit, and joined output readers.
+- [x] Deterministic fixture needs no provider credential; credential canaries are absent from its SQLite,
+  candidate, trajectories, patch, and CLI output, and credential-bearing paths fail before persistence.
+- [x] Actual generated `run.v1` and three `trajectory.v1` documents pass independent JSON Schema and hash
+  validation in the local fixture and required CI command.
+- [x] Reviewer harness data cannot transition the execution-only run to `completed`; final verification
+  remains assigned to T030.2.
+
 ## Later runtime security gates
 
 - [ ] Canonical worktree, traversal, and symlink escape tests pass.

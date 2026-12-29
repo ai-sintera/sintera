@@ -86,6 +86,18 @@ class PullRequestWorkflowTests(unittest.TestCase):
         test_step = self.step_with_id("rust", "cargo_test")
         self.assertIs(test_step["continue-on-error"], True)
 
+    def test_generated_runtime_contracts_are_validated_in_rust_job(self) -> None:
+        commands = "\n".join(step.get("run", "") for step in self.steps("rust"))
+        self.assertIn("cargo build -p sintera-cli --locked", commands)
+        self.assertIn(
+            "uv run --frozen --group sdd python -I scripts/validate_local_execution.py "
+            "--binary target/debug/sintera",
+            commands,
+        )
+        setup = next(step for step in self.steps("rust") if step.get("uses") == SETUP_UV)
+        self.assertEqual("0.13.15", setup["with"]["version"])
+        self.assertEqual("3.11.14", setup["with"]["python-version"])
+
     def test_test_results_check_and_failure_propagation(self) -> None:
         publish = self.step_with_id("rust", "publish_test_check")
         self.assertEqual(GITHUB_SCRIPT, publish["uses"])

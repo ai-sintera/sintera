@@ -1,9 +1,11 @@
-//! Local execution, process lifetime, heartbeats, and trajectory capture.
-//!
-//! Execution behavior is implemented in T020; this crate currently establishes its boundary only.
+//! Local execution, process lifetime, heartbeats, and canonical trajectory capture.
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn crate_compiles() {}
-}
+mod execution;
+mod redaction;
+mod trajectory;
+
+pub use execution::{ExecutionOutcome, LocalExecutionConfig, execute_deterministic, execute_local};
+pub use redaction::Redactor;
+pub use trajectory::{
+    CanonicalTrajectory, Redaction, TrajectoryArtifact, TrajectoryMessage, TrajectoryRole,
+};

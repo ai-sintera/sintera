@@ -240,10 +240,18 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 [[package]]
 name = "sintera-api"
 version = "0.1.0"
+dependencies = [
+ "sintera-domain",
+ "sintera-runner",
+]
 
 [[package]]
 name = "sintera-cli"
 version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "sintera-api",
+]
 
 [[package]]
 name = "sintera-coordinator"
@@ -264,8 +272,37 @@ name = "sintera-evaluator"
 version = "0.1.0"
 
 [[package]]
+name = "sintera-harnesses"
+version = "0.1.0"
+dependencies = [
+ "sintera-domain",
+ "sintera-providers",
+]
+
+[[package]]
+name = "sintera-providers"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "sintera-domain",
+]
+
+[[package]]
 name = "sintera-runner"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "sintera-domain",
+ "sintera-harnesses",
+ "sintera-providers",
+ "sintera-storage",
+ "sintera-worktree",
+ "time",
+]
 
 [[package]]
 name = "sintera-skills"
@@ -278,6 +315,14 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "sintera-domain",
+]
+
+[[package]]
+name = "sintera-worktree"
+version = "0.1.0"
+dependencies = [
+ "libc",
  "sintera-domain",
 ]
 

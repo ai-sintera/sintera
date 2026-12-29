@@ -1,0 +1,168 @@
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sintera_domain::{DomainError, DomainResult, ErrorCode, OffsetDateTime};
+
+use crate::redaction::{Redactor, merge_redactions};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrajectoryRole {
+    System,
+    User,
+    Assistant,
+    Tool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TrajectoryMessage {
+    pub role: TrajectoryRole,
+    pub content: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub timestamp: OffsetDateTime,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_call_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TrajectoryArtifact {
+    pub path: String,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Redaction {
+    pub rule: String,
+    pub count: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CanonicalTrajectory {
+    pub schema_version: String,
+    pub id: String,
+    pub run_id: String,
+    pub task_id: String,
+    pub session_id: String,
+    pub attempt: u64,
+    pub provider: String,
+    pub model: String,
+    pub harness: String,
+    pub candidate_revision: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub started_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub ended_at: OffsetDateTime,
+    pub messages: Vec<TrajectoryMessage>,
+    pub artifacts: Vec<TrajectoryArtifact>,
+    pub redactions: Vec<Redaction>,
+    pub content_hash: String,
+}
+
+impl CanonicalTrajectory {
+    pub fn normalize(mut self, redactor: &Redactor) -> DomainResult<Self> {
+        if self.schema_version != "1.0" {
+            return Err(DomainError::new(
+                ErrorCode::SchemaVersionUnsupported,
+                "canonical trajectory requires exact schema version 1.0",
+            ));
+        }
+        for (field, value) in [
+            ("id", &self.id),
+            ("run_id", &self.run_id),
+            ("task_id", &self.task_id),
+            ("session_id", &self.session_id),
+            ("provider", &self.provider),
+            ("model", &self.model),
+        ] {
+            if value.trim().is_empty() {
+                return Err(DomainError::validation(format!(
+                    "trajectory {field} must be nonempty"
+                )));
+            }
+        }
+        if self.attempt == 0 || !matches!(self.harness.as_str(), "structured" | "freehand") {
+            return Err(DomainError::validation(
+                "trajectory attempt or harness violates trajectory.v1",
+            ));
+        }
+        validate_hex(&self.candidate_revision, 40, "candidate_revision")?;
+        if self.ended_at < self.started_at || !self.content_hash.is_empty() {
+            return Err(DomainError::validation(
+                "trajectory timestamps are reversed or content_hash was pre-populated",
+            ));
+        }
+        for artifact in &self.artifacts {
+            if artifact.path.trim().is_empty() {
+                return Err(DomainError::validation("trajectory artifact path is empty"));
+            }
+            validate_hex(&artifact.sha256, 64, "artifact sha256")?;
+        }
+        for redaction in &self.redactions {
+            if redaction.rule.trim().is_empty() || redaction.count == 0 {
+                return Err(DomainError::validation(
+                    "trajectory redaction metadata is invalid",
+                ));
+            }
+        }
+
+        for message in &mut self.messages {
+            let (content, records) = redactor.redact(&message.content);
+            message.content = content;
+            merge_redactions(&mut self.redactions, records);
+            if let Some(identifier) = message.tool_call_id.as_mut() {
+                let (redacted, records) = redactor.redact(identifier);
+                *identifier = redacted;
+                merge_redactions(&mut self.redactions, records);
+            }
+        }
+        self.content_hash = self.computed_content_hash()?;
+        Ok(self)
+    }
+
+    pub fn verify_content_hash(&self) -> bool {
+        !self.content_hash.is_empty()
+            && self
+                .computed_content_hash()
+                .is_ok_and(|expected| expected == self.content_hash)
+    }
+
+    fn computed_content_hash(&self) -> DomainResult<String> {
+        let mut value = serde_json::to_value(self).map_err(|_| {
+            DomainError::validation("trajectory could not be converted to canonical JSON")
+        })?;
+        value
+            .as_object_mut()
+            .and_then(|object| object.remove("content_hash"))
+            .ok_or_else(|| DomainError::validation("trajectory content_hash field is missing"))?;
+        let bytes = serde_json::to_vec(&value).map_err(|_| {
+            DomainError::validation("trajectory could not be canonically serialized")
+        })?;
+        Ok(encode_hex(&Sha256::digest(bytes)))
+    }
+}
+
+fn encode_hex(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut output = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        output.push(char::from(HEX[usize::from(byte >> 4)]));
+        output.push(char::from(HEX[usize::from(byte & 0x0f)]));
+    }
+    output
+}
+
+fn validate_hex(value: &str, length: usize, field: &str) -> DomainResult<()> {
+    if value.len() != length
+        || !value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        return Err(DomainError::validation(format!(
+            "trajectory {field} must contain {length} lowercase hexadecimal characters"
+        )));
+    }
+    Ok(())
+}

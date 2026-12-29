@@ -1,7 +1,7 @@
 # Research: Sintera MVP Foundation
 
-**Date**: 2026-12-27
-**Scope**: T000 bootstrap, the contracts needed to review the MVP before runtime implementation, the T001 Rust toolchain, T002 pull request gates, and T003 reproducible release delivery
+**Date**: 2026-12-27; T020 execution decisions added 2026-12-29
+**Scope**: T000 bootstrap, the contracts needed to review the MVP before runtime implementation, the T001 Rust toolchain, T002 pull request gates, T003 reproducible release delivery, T010 durable state, and T020 local execution
 
 ## Source inventory
 
@@ -15,6 +15,7 @@
 | [jsonschema 4.26.0](https://pypi.org/project/jsonschema/4.26.0/) | exact Python package release | MIT | Validate JSON Schema 2020-12 documents and their valid and invalid examples. |
 | [openapi-spec-validator 0.7.2](https://pypi.org/project/openapi-spec-validator/0.7.2/) | exact Python package release | Apache-2.0 | Validate the OpenAPI 3.1 HTTP contract independently of the JSON instance contracts. |
 | [Rust 1.101.0](https://github.com/rust-lang/rust/releases/tag/1.101.0) | stable release commit `4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25`; channel date 2026-12-24 | MIT OR Apache-2.0 | Pin the T001 toolchain and MSRV to this exact stable release; install `rustfmt` and `clippy` through `rustup`. No Rust source is copied into Sintera. |
+| [libc 0.2.192](https://crates.io/crates/libc/0.2.192) | exact crates.io release, already locked transitively by SQLite | MIT OR Apache-2.0 | Declare directly in the provider and worktree crates for Unix process-group signaling and no-follow file opens; never rely on a transitive dependency. |
 | [actions/checkout v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1) | commit `3d3c42e5aac5ba805825da76410c181273ba90b1` | MIT | Check out the pull request merge revision with persisted credentials disabled. Pin the full commit in CI. |
 | [actions/github-script v9.0.0](https://github.com/actions/github-script/releases/tag/v9.0.0) | commit `3a2844b7e9c422d3c10d287c895573f7108da1b3` | MIT | Publish the captured `cargo test` outcome and log as a GitHub check without replacing the required test command or adding a second test runner. |
 | [astral-sh/setup-uv v10.4.2](https://github.com/astral-sh/setup-uv/releases/tag/v10.4.2) | commit `36300bab3f61b84e19f32b6bd26b7897f3c7e951`; uv archive SHA-256 `0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab` | MIT | Install uv 0.13.15 with required explicit checksum verification, select Python 3.11.14, and cache locked Python downloads. The Action predates uv 0.13.15 and has no bundled checksum for it. |
@@ -162,6 +163,40 @@ versions and hashes are locked in `uv.lock`; no source from these projects is co
   JSON contract schemas remain unchanged; internal projection payloads live inside the existing
   event `data` object and do not alter its envelope version.
 
+### D11. Use a deterministic structured provider and bounded process lifetime for T020
+
+- **Decision**: Define additive `provider-request.v1` and `provider-response.v1` JSON contracts. Requests
+  carry only Sintera-owned run/task/session identity, role, harness, brief, revisions, and bounded context;
+  responses carry bounded messages, declarative relative writes, and optional reviewer data. Exact schema
+  version `1.0`, unknown fields, oversized payloads, role-inappropriate output, and invalid paths fail
+  closed. The deterministic fixture provider is in-process and needs neither credentials nor network. A
+  trusted process adapter exists for protocol and timeout coverage; its executable and arguments are fixed
+  by the caller, its environment is cleared, and it receives only the serialized request on stdin.
+- **Lifetime and limits**: Use a monotonic deadline, piped stdin/stdout/stderr, bounded output, a new Unix
+  process group, and direct `libc` 0.2.192 signaling to terminate the complete group. Always reap the
+  leader and join output readers; never use a shell. Defaults are 30 seconds per provider call, 1 MiB
+  stdout, 64 KiB stderr, 64 response messages, 32 writes, 512 bytes per path, and 256 KiB per write. The
+  request brief is limited to 32 KiB and context to 64 KiB. No timeout output becomes a candidate.
+- **Worktrees and identity**: Resolve the repository and `.sintera/worktrees` root canonically, allocate
+  the run-specific path before the initial Run projection, pin a full base revision, and invoke Git without
+  a shell, hooks, credential prompts, global configuration, or inherited environment. Reject absolute,
+  parent-traversing, and symlink write paths. Commit with fixed non-interactive identity settings, then
+  normalize every role trajectory with the resulting candidate revision. Process identity is known before
+  the initial AgentSession projection. Keep the worktree for inspection and explicit later cleanup.
+- **Trajectory and privacy**: Redact configured secret values before serializing messages, review text,
+  patch artifacts, or logs; record rule/count metadata and hash only the redacted canonical representation.
+  Persist trajectories and patch artifacts under the run's `.sintera/artifacts` directory, not as a new
+  SQLite table. No provider environment or raw response is persisted. Schema validation of actual generated
+  trajectories is part of the fixture acceptance command.
+- **CLI and verification**: Add `sintera execute --repository <path> --brief <text> --wait` as an
+  execution-only additive command returning `run.v1` in `verifying`. Existing `sintera run` retains its
+  all-gates-passed zero semantics for T030.2. Reviewer output is data for that later independent gate,
+  not self-approval. ADR-002 records the additive contracts and `api -> runner` composition boundary.
+- **Consequence**: T020 can prove one no-credential fixture, worktree confinement, heartbeat/lease renewal,
+  canonical normalization, credential-canary redaction, and bounded descendant termination. Production
+  network providers, freehand execution, final evidence bundles, recovery orchestration, and operator
+  pause/cancel remain later work and cannot be inferred from this fixture.
+
 ## Data boundary changes
 
 T000 adds documentation and validation only; it creates no runtime database and stores no user
@@ -182,6 +217,13 @@ projections for the four implemented entities. It stores no provider credentials
 arbitrary repository content. Internal projection snapshots are carried in the existing event `data`
 object, hashed with their envelope, and checked during replay. Skill, Experiment, trajectory, and
 optimizer persistence remain later boundaries.
+
+T020 stores the existing run/task/session/lease projections in migration-version-1 SQLite and adds a
+filesystem artifact boundary under the fixture repository's `.sintera/artifacts/<run-id>` directory.
+Canonical trajectories and redacted patch files carry no environment dump, provider credential, or raw
+provider response. Worktrees live under `.sintera/worktrees/<run-id>`. Provider process stdin contains
+only the versioned request, and its environment is empty. Candidate commits and refs remain Git data;
+rolling back code never deletes the event log or rewrites a recorded trajectory hash.
 
 ## Expected failure modes and measurements
 

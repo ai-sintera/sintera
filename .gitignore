@@ -2,7 +2,9 @@
 __pycache__/
 *.py[cod]
 /target/
+/.sintera/
 
+# Local execution worktrees, SQLite state, and redacted run artifacts.
 # Spec Kit installation state, downloaded catalogs, backups, and local preset state.
 .specify/extensions/.cache/
 .specify/extensions/.backup/

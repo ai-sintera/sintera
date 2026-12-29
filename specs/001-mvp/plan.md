@@ -1,6 +1,6 @@
 # Implementation Plan: Sintera MVP
 
-**Branch**: `feat/t010-domain-state` | **Date**: 2026-12-29 | **Spec**: [spec.md](./spec.md)
+**Branch**: `feat/t020-local-execution` | **Date**: 2026-12-29 | **Spec**: [spec.md](./spec.md)
 
 ## Summary
 
@@ -20,6 +20,14 @@ migrations, atomic event/projection transactions, request idempotency, and verif
 `storage`. It does not add agent execution, provider adapters, scheduling loops, recovery workers, or
 promotion policy.
 
+T020 adds the first isolated local execution path without claiming T030.2 verification. Three declared
+crates implement canonical Git worktrees, versioned deterministic/process providers, and structured
+planner/worker/reviewer harnesses. The runner persists claim/session/lease transitions and heartbeats,
+applies only validated relative writes, commits one candidate, redacts provider text, and writes hashed
+`trajectory.v1` artifacts. The additive `sintera execute ... --wait` command returns the `verifying`
+run projection; it neither completes final verification nor changes existing `sintera run` semantics.
+ADR-002 records this boundary, the new provider contracts, and the explicit `api -> runner` dependency.
+
 ## Technical Context
 
 **Language/Version**: Python 3.11+ for SDD validation; Rust 1.101.0 stable for the T001 workspace,
@@ -35,6 +43,9 @@ T003 adds no Action or Rust package dependency. Python 3.11+ standard-library `t
 `actions/github-script` 9.0.0 performs draft/final release API calls. T010 pins serde 1.0.230,
 serde_json 1.0.157, time 0.3.55, sha2 0.10.9, and rusqlite 0.44.0 with bundled SQLite; exact transitive
 versions and checksums live in Cargo.lock and their licenses/compatibility are recorded in research.md.
+T020 reuses those exact serialization, time, and hashing crates and declares the already locked libc
+0.2.192 (MIT OR Apache-2.0) directly for Unix process-group termination. It adds no async runtime,
+network stack, CLI parser, or JSON Schema runtime dependency.
 **Storage**: Versioned Markdown, YAML, TOML, and JSON in T000/T003; GitHub check output for the captured
 cargo test log in T002; immutable GitHub release assets and crates.io packages after T003 publication;
 planned SQLite WAL plus artifact filesystem for runtime tasks; T010 introduces migration version 1 for
@@ -85,6 +96,13 @@ rollback, corruption, and idempotency behavior is explicit. Its evidence is limi
 transaction, replay, and regression checks; it does not claim the end-to-end SC-004/SC-005 fixtures or
 the independent final MVP verdict.
 
+T020 passes the same gate by construction before implementation: its three execution crates and
+`api -> runner` edge are declared, provider request/response contracts have valid and invalid examples,
+and ADR-002 separates execution from final verification. Rust alone applies guarded worktree writes and
+persists state; provider output is untrusted, redacted, bounded, and normalized before artifact storage.
+Timeout, process-group kill, lease heartbeat, failure, rollback, and explicit non-goals are covered by the
+T020 tests below. No executor self-approval or final SC-004 evidence-bundle claim is permitted.
+
 ## Research and Design Artifacts
 
 - [Research](research.md): sources, versions, licenses, decisions, data boundaries, and failures.
@@ -93,6 +111,7 @@ the independent final MVP verdict.
   and FR/SC coverage.
 - [Contracts](contracts/): JSON Schema 2020-12, OpenAPI 3.1, and CLI manifests.
 - [ADR-001](decisions/ADR-001.md): Rust ownership and adapter boundaries.
+- [ADR-002](decisions/ADR-002.md): T020 execution-only CLI, provider contracts, and composition boundary.
 - [Quickstart](quickstart.md): clean-checkout T000 bootstrap and validation.
 
 ## Project Structure
@@ -107,7 +126,7 @@ the independent final MVP verdict.
 .github/workflows/ci.yml    # T002/T003 reusable required Rust/SDD gates and aggregate result
 .github/workflows/release.yml # T003 tagged reproducible build and gated publication
 docs/{sdd-bootstrap,sdd,ci,release}.md
-scripts/{validate-sdd,validate_sdd.py,release.py}
+scripts/{validate-sdd,validate_sdd.py,validate_local_execution.py,release.py}
 tests/{test_validate_sdd,test_ci_workflow,test_release_workflow}.py
 release.toml                 # CLI package, binary, target, and tag policy
 CHANGELOG.md                 # versioned release notes source
@@ -127,7 +146,10 @@ crates/
   domain/             # T010 entities, graph rules, transitions, errors, and event hashing
   storage/            # T010 SQLite transactions, idempotency, projections, and replay
   coordinator/        # T001 boundary; scheduling and recovery in later tasks
-  runner/             # T001 boundary; execution in T020
+  runner/             # T020 durable local orchestration and trajectory capture
+  worktree/           # T020 canonical Git worktree lifecycle and guarded writes
+  providers/          # T020 deterministic and bounded process provider adapters
+  harnesses/          # T020 structured planner, worker, and reviewer roles
   evaluator/          # T001 boundary; verification in T030/T040
   skills/             # T001 boundary; registry and promotion in T040
   api/                # T001 library boundary
@@ -165,7 +187,12 @@ second prose dependency list.
    deterministic graph admission and wait reasons; then migration-backed event/projection
    transactions, idempotent replay, and corruption rejection. Keep Skill/Experiment rules in T040,
    coordinator scheduling, T020 agent execution, and T030 recovery orchestration out of this task.
-   Implement T020–T030 execution, recovery, and verification afterward in dependency order.
+   Implement T020 test-first after its additive contracts and ADR-002 pass validation: worktree path and
+   symlink rejection; provider decoding/limits and descendant-killing timeout; structured role validation;
+   durable claim/heartbeat/result transitions; then candidate normalization and the synchronous CLI fixture.
+   Finalize trajectories only after the worker commit supplies immutable candidate identity. Stop in
+   `verifying`; implement T030.1 recovery and T030.2 final verification/evidence afterward in dependency
+   order.
 9. Implement T040 skill optimization and promotion only after execution evidence is available.
 
 ## Compatibility and Migration
@@ -208,6 +235,14 @@ before any real MVP data exists this removes the local database. Once event data
 does not delete or rewrite it: restore the previous code only with a compatible migration or an
 explicit backup/recovery procedure, preserving the hash-chained log for audit.
 
+T020 adds two provider JSON contracts and one execution-only CLI command without changing existing
+contract versions or `run` semantics. It uses migration version 1 unchanged and stores canonical
+trajectories as run-scoped filesystem artifacts. Existing databases open without data migration. A
+provider unknown version, malformed response, excessive output, timeout, path escape, or reviewer misuse
+fails before candidate acceptance. Rollback preserves SQLite events, Git candidate objects, and emitted
+artifact hashes; remove the new execution code and additive contracts together, and clean local worktrees
+only after retaining required audit artifacts. No published artifact is modified.
+
 ## Test Strategy
 
 | FR/SC | Test level | Fixture or command | Expected result |
@@ -217,6 +252,7 @@ explicit backup/recovery procedure, preserving the hash-chained log for audit.
 | FR-003 / SC-003 | Static traceability | Compare spec IDs with architecture, tasks, and verification matrix | No missing, duplicate, or unknown IDs |
 | FR-004 / FR-020 | Architecture and compile smoke | Validate manifest imports; `cargo check --workspace --locked`; `cargo test --workspace --locked` | Eight declared crates compile on Rust 1.101.0; eight smoke tests pass; no undeclared adapter ownership |
 | FR-005–FR-010 / SC-004–SC-005 | Later Rust integration and recovery | Deterministic provider, killed worker, restart, pause/cancel | One valid run; bounded recovery; no stale mutation |
+| FR-005–FR-008, FR-014–FR-015 / SC-004, SC-009 (T020 execution scope) | Contract, unit, security, and end-to-end fixture | Invalid provider versions/payloads, path and symlink escapes, output limits, process-tree timeout, heartbeat/lease replay, credential canary, and `sintera execute ... --wait` | Three structured roles complete; candidate is pinned; generated trajectories validate against trajectory.v1 and contain no canary; run remains `verifying`; final evidence and recovery remain pending |
 | FR-005, FR-006, FR-008, FR-016 / SC-004–SC-005 (T010 foundation only) | Domain, transaction, migration, and restart replay | Exhaustive allowed/forbidden transition tables, duplicate/unknown/cyclic graphs, claim/retry budgets, stale session and lease rules, atomic rollback, repeated event/request IDs, file reopen, sequence gap and hash mutation | All valid edges pass; every invalid edge returns its stable code; graph admission is deterministic; duplicate submissions do not mutate state; replay equals projections or stops on corruption; end-to-end SC-004/SC-005 remain pending |
 | FR-011–FR-015 / SC-006–SC-007, SC-009 | Later contract, security, and evidence | Revision mismatch, hash replay, and credential canaries | Stale evidence rejected; hashes replay; no canary persists |
 | FR-016–FR-019 / SC-008 | Later adapter and evaluation | Improving, regressed, malformed, timeout, and rollback fixtures | Only a passing candidate promotes; rollback restores hash |
@@ -248,6 +284,12 @@ corruption. Rollback follows the compatibility rules above and never deletes an 
 test or revert appear clean. Provider, recovery-worker, and held-out evaluation rollout remain deferred
 to their owning tasks.
 
+T020 rolls out through an ordinary pull request from current `main`. The documented fixture creates only
+local temporary Git repositories, worktrees, SQLite files, and artifacts and uses no provider credential
+or network service. Provider process tests spawn a committed fixture helper and prove timeout/descendant
+termination. Rollback follows ADR-002 and never discards durable events or candidate objects merely to
+make a revert clean. Final independent verification and production providers are not activated.
+
 ## Open Risks
 
 | Risk | Impact | Mitigation or explicit deferral |
@@ -267,6 +309,10 @@ to their owning tasks.
 | T010 state machine admits an undocumented edge | Later execution or recovery could persist invalid state | Derive exhaustive allowed/forbidden transition tests from data-model tables and keep mutations inside entity methods |
 | SQLite transaction partially applies an event or duplicate request mutates twice | Replay diverges from projections and stale work could be accepted | Exercise forced projection failure, event/request replay, close/reopen, and hash/sequence corruption; commit or roll back one transaction |
 | Bundled SQLite and new dependencies expand the supply chain | Unreviewed code or lock drift enters the runtime | Pin direct versions, review licenses/MSRVs, commit complete Cargo.lock checksums, run locked CI and clean-export checks |
+| Provider child or descendants survive timeout | Untrusted work continues after task failure | Start a distinct process group, signal the group, reap the leader, join bounded readers, and test an ignoring descendant |
+| Provider output escapes the worktree or leaks a credential | Candidate or persisted artifacts violate isolation | Declarative writes only, canonical/no-follow path checks, sanitized process environment, redaction before persistence, canary scans across artifacts/logs |
+| Execution-only CLI is mistaken for verified delivery | A candidate is accepted without T030.2 gates | Separate `execute` command, `verifying` terminal output, ADR-002, and explicit pending evidence/recovery statements |
+| Wall-clock timestamps make fixture artifacts differ between runs | Hash comparisons become unstable | Use deterministic fixture content and test hashing independently of wall-clock execution timestamps; do not claim identical trajectory hashes across distinct run identities |
 
 ## Evidence Requirements
 
@@ -283,6 +329,13 @@ its pre-implementation failure, exhaustive transition/graph tests, migration and
 idempotency and restart/corruption cases, strict Rust checks, SDD regressions, a clean staged export,
 and the final pull request checks. Neither T000 nor T001
 evidence may be presented as evidence for SC-004 through SC-010; T002 alone does not satisfy SC-010.
+T020 evidence must record its failing pre-implementation tests, provider contract and malformed/oversized
+input rejection, canonical/no-follow worktree cases, whole-process-group timeout, structured role checks,
+durable heartbeat/lease transitions, actual CLI fixture output, JSON Schema validation of every generated
+trajectory, credential-canary scans, strict full-workspace/Python/SDD gates, clean-export verification,
+and final PR checks. It may claim the T020 execution/trajectory portion of SC-004 and the T020 canary
+portion of SC-009 only after those checks execute; final evidence bundles, recovery, and optimizer-input
+coverage remain explicitly pending in T030/T040.
 
 ## Complexity Tracking
 

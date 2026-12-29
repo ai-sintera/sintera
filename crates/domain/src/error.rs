@@ -17,6 +17,7 @@ pub enum ErrorCode {
     RecoveryBudgetExhausted,
     CandidateRevisionMismatch,
     ProcessTimeout,
+    ExecutionFailed,
     PromotionGateFailed,
 }
 
@@ -34,6 +35,7 @@ impl ErrorCode {
             Self::RecoveryBudgetExhausted => "recovery_budget_exhausted",
             Self::CandidateRevisionMismatch => "candidate_revision_mismatch",
             Self::ProcessTimeout => "process_timeout",
+            Self::ExecutionFailed => "execution_failed",
             Self::PromotionGateFailed => "promotion_gate_failed",
         }
     }

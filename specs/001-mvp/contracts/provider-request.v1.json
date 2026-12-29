@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:provider-request:v1",
+  "title": "Sintera Provider Request 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_id", "task_id", "session_id", "attempt", "role", "harness", "brief", "base_revision", "candidate_revision", "context"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "run_id": {"type": "string", "minLength": 1},
+    "task_id": {"type": "string", "minLength": 1},
+    "session_id": {"type": "string", "minLength": 1},
+    "attempt": {"type": "integer", "minimum": 1},
+    "role": {"enum": ["planner", "worker", "reviewer"]},
+    "harness": {"const": "structured"},
+    "brief": {"type": "string", "minLength": 1, "maxLength": 32768},
+    "base_revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+    "candidate_revision": {"type": ["string", "null"], "pattern": "^[a-f0-9]{40}$"},
+    "context": {"type": "string", "maxLength": 65536}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "run_id": "run-001",
+    "task_id": "task-002",
+    "session_id": "session-002",
+    "attempt": 1,
+    "role": "worker",
+    "harness": "structured",
+    "brief": "Fix the fixture test",
+    "base_revision": "0123456789abcdef0123456789abcdef01234567",
+    "candidate_revision": null,
+    "context": "Plan the fixture correction, then implement and review it."
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera structured harness",
+    "consumers": ["Sintera deterministic fixture provider", "Trusted provider process adapter"],
+    "compatibility": "Only exact version 1.0 is accepted. Unknown versions and additional fields fail before provider execution.",
+    "hashRule": "Requests are transient transport payloads and are not immutable artifacts; persisted output uses trajectory.v1 canonical SHA-256 rules.",
+    "invalidExamples": [{"schema_version": "2.0", "role": "worker"}]
+  }
+}

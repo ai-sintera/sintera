@@ -20,7 +20,7 @@
 - [x] T002 required pull request CI passes and its aggregate context is enforced on `main`.
 - [x] T003 release gates pass.
 - [x] T010 state transition and invalid transition tests pass.
-- [ ] T020 deterministic end-to-end fixture passes without provider credentials.
+- [x] T020 deterministic end-to-end fixture passes without provider credentials.
 - [ ] T030 recovery, candidate pinning, and immutable evidence tests pass.
 - [ ] T040 baseline, held-out promotion, rejection, and rollback tests pass.
 - [ ] An independent verifier has reviewed all final evidence and issued a verdict.

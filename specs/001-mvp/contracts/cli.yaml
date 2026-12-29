@@ -13,6 +13,20 @@ contract:
     JSON output artifacts use the canonical SHA-256 rule of their named contract; terminal text is
     not an immutable artifact.
 commands:
+  - name: execute
+    summary: Execute one deterministic local fixture and pin its candidate without final verification
+    usage: sintera execute --repository <path> --brief <text> --wait
+    output: run.v1
+    exitCodes:
+      '0': Execution reached verifying and canonical trajectories were persisted
+      '2': Command usage or execution admission input is invalid
+      '3': Contract, security, or execution policy rejected the run
+      '4': Execution failed without a persisted candidate and complete trajectory set
+    examples:
+      valid:
+        - sintera execute --repository /fixture/repository --brief 'Fix the fixture test' --wait
+      invalid:
+        - sintera execute --repository /fixture/repository --brief 'Fix the fixture test'
   - name: run
     summary: Admit and execute one repository brief through verification
     usage: sintera run --repository <path> --brief <text> [--wait]
