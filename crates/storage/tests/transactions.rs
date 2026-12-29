@@ -842,3 +842,131 @@ fn recovery_budget_exhaustion_commits_the_terminal_failure() {
     assert_eq!(projected.tasks[0].state, TaskState::Failed);
     assert_eq!(projected, store.replay_run("run-1").unwrap());
 }
+
+#[test]
+fn task_lease_and_session_ids_must_match_the_claimed_ownership() {
+    let mut store = Store::in_memory().unwrap();
+    let mut admitted = run();
+    admitted.transition_to(RunState::Admitted, at(1)).unwrap();
+    let mut ready = task("task-1", "root");
+    ready.transition_to(TaskState::Ready).unwrap();
+    store
+        .append_event(
+            event("event-admit-ownership", None),
+            ProjectionSet::default()
+                .with_run(admitted)
+                .with_task(ready.clone()),
+        )
+        .unwrap();
+
+    let mut claimed = ready;
+    claimed.claim("lease-a", "session-a").unwrap();
+    let other_session = AgentSession::new(
+        "session-b",
+        "task-1",
+        1,
+        TaskRole::Worker,
+        "provider",
+        "model",
+        "worker",
+        at(1),
+    )
+    .unwrap();
+    let other_lease = Lease::new("lease-b", "task-1", "session-b", 1, at(30)).unwrap();
+    let error = store
+        .append_event(
+            event("event-mismatched-ownership", None),
+            ProjectionSet::default()
+                .with_task(claimed)
+                .with_session(other_session)
+                .with_lease(other_lease),
+        )
+        .unwrap_err();
+    assert_eq!(error.domain_code(), Some(ErrorCode::LeaseLost));
+    let snapshot = store.snapshot("run-1").unwrap();
+    assert_eq!(snapshot.tasks[0].state, TaskState::Ready);
+    assert!(snapshot.sessions.is_empty());
+    assert!(snapshot.leases.is_empty());
+}
+
+#[test]
+fn same_event_dependency_release_is_independent_of_projection_order() {
+    let mut store = Store::in_memory().unwrap();
+    let mut admitted = run();
+    admitted.transition_to(RunState::Admitted, at(1)).unwrap();
+    let mut root = task("task-root", "root");
+    root.transition_to(TaskState::Ready).unwrap();
+    let child = Task::new(
+        "task-child",
+        "run-1",
+        "child",
+        "child task",
+        vec!["root".to_owned()],
+        TaskRole::Worker,
+    )
+    .unwrap();
+    store
+        .append_event(
+            event("event-admit-ordered", None),
+            ProjectionSet::default()
+                .with_run(admitted)
+                .with_task(root.clone())
+                .with_task(child.clone()),
+        )
+        .unwrap();
+    root.claim("lease-root", "session-root").unwrap();
+    store
+        .append_event(
+            event("event-claim-root", None),
+            ProjectionSet::default().with_task(root.clone()),
+        )
+        .unwrap();
+    root.transition_to(TaskState::Running).unwrap();
+    store
+        .append_event(
+            event("event-running-root", None),
+            ProjectionSet::default().with_task(root.clone()),
+        )
+        .unwrap();
+
+    root.complete("result-root").unwrap();
+    let mut ready_child = child;
+    ready_child.transition_to(TaskState::Ready).unwrap();
+    store
+        .append_event(
+            event("event-release-child", None),
+            ProjectionSet::default()
+                .with_task(ready_child)
+                .with_task(root),
+        )
+        .unwrap();
+
+    let projected = store.snapshot("run-1").unwrap();
+    assert_eq!(
+        projected
+            .tasks
+            .iter()
+            .find(|task| task.id == "task-child")
+            .unwrap()
+            .state,
+        TaskState::Ready
+    );
+    assert_eq!(projected, store.replay_run("run-1").unwrap());
+}
+
+#[test]
+fn duplicate_identity_returns_original_before_replacement_validation() {
+    let mut store = Store::in_memory().unwrap();
+    let original = admit_event(&mut store);
+    let mut unsupported = run();
+    unsupported.schema_version = "2.0".to_owned();
+
+    let repeated = store
+        .append_event(
+            event("event-admit", Some("request-admit")),
+            ProjectionSet::default().with_run(unsupported),
+        )
+        .unwrap();
+    assert_eq!(repeated, original);
+    assert_eq!(store.event_count("run-1").unwrap(), 1);
+}

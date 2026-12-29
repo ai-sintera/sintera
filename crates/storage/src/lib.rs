@@ -1,6 +1,10 @@
 //! SQLite-backed durable events, atomic projections, idempotency, and verified replay.
 
-use std::{fmt, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+    path::Path,
+};
 
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -9,7 +13,7 @@ use sintera_domain::{
     OffsetDateTime, Run, RunState, SCHEMA_VERSION, Task, TaskState,
 };
 
-const INITIAL_MIGRATION: &str = include_str!("../../../migrations/0001_initial.sql");
+const INITIAL_MIGRATION: &str = include_str!("initial_migration.sql");
 const SUPPORTED_MIGRATION: u32 = 1;
 
 #[derive(Debug)]
@@ -241,6 +245,18 @@ impl Store {
         mut event: NewEvent,
         projections: ProjectionSet,
     ) -> StorageResult<Event> {
+        let transaction = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if let Some(existing) = find_event(&transaction, &event.event_id)? {
+            return Ok(existing);
+        }
+        if let Some(request_id) = &event.request_id
+            && let Some(existing) = find_request_event(&transaction, &event.run_id, request_id)?
+        {
+            return Ok(existing);
+        }
+
         validate_projection_versions(&projections)?;
         let projection_value = serde_json::to_value(&projections)?;
         let data = event.data.as_object_mut().ok_or_else(|| {
@@ -253,18 +269,6 @@ impl Store {
             .into());
         }
         data.insert("projections".to_owned(), projection_value);
-
-        let transaction = self
-            .connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if let Some(existing) = find_event(&transaction, &event.event_id)? {
-            return Ok(existing);
-        }
-        if let Some(request_id) = &event.request_id
-            && let Some(existing) = find_request_event(&transaction, &event.run_id, request_id)?
-        {
-            return Ok(existing);
-        }
 
         let last = verify_event_chain(&transaction, &event.run_id)?;
         let sequence = match &last {
@@ -566,7 +570,7 @@ fn apply_projections(
             .map_err(map_projection_error)?;
     }
 
-    for task in &projections.tasks {
+    for task in ordered_tasks(&projections.tasks)? {
         if task.run_id != run_id {
             return Err(
                 DomainError::validation("Task projection does not match Event.run_id").into(),
@@ -783,6 +787,65 @@ fn validate_run_projection(
     Ok(())
 }
 
+fn ordered_tasks(tasks: &[Task]) -> StorageResult<Vec<&Task>> {
+    let mut by_key = BTreeMap::new();
+    for task in tasks {
+        if by_key.insert(task.key.as_str(), task).is_some() {
+            return Err(DomainError::new(
+                ErrorCode::DuplicateTaskKey,
+                format!("duplicate Task.key: {}", task.key),
+            )
+            .into());
+        }
+    }
+
+    let mut indegree = BTreeMap::new();
+    let mut dependents: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for task in tasks {
+        indegree.insert(task.key.as_str(), 0_usize);
+    }
+    for task in tasks {
+        for dependency in &task.depends_on {
+            if by_key.contains_key(dependency.as_str()) {
+                *indegree
+                    .get_mut(task.key.as_str())
+                    .expect("task key exists") += 1;
+                dependents
+                    .entry(dependency.as_str())
+                    .or_default()
+                    .push(task.key.as_str());
+            }
+        }
+    }
+
+    let mut ready: BTreeSet<&str> = indegree
+        .iter()
+        .filter(|(_, count)| **count == 0)
+        .map(|(key, _)| *key)
+        .collect();
+    let mut ordered = Vec::with_capacity(tasks.len());
+    while let Some(key) = ready.pop_first() {
+        ordered.push(by_key[key]);
+        if let Some(children) = dependents.get(key) {
+            for child in children {
+                let count = indegree.get_mut(child).expect("task key exists");
+                *count -= 1;
+                if *count == 0 {
+                    ready.insert(child);
+                }
+            }
+        }
+    }
+    if ordered.len() != tasks.len() {
+        return Err(DomainError::new(
+            ErrorCode::DependencyCycle,
+            "Task projection batch contains a dependency cycle",
+        )
+        .into());
+    }
+    Ok(ordered)
+}
+
 fn validate_task_projection(
     transaction: &Transaction<'_>,
     run_id: &str,
@@ -938,12 +1001,8 @@ fn validate_session_projection(
             expected.transition_to(session.state, session.ended_at.unwrap_or(occurred_at))?;
         }
         ensure_projection_matches(&expected, session, "AgentSession")?;
-        if heartbeat_changed && task.attempt != session.generation {
-            return Err(DomainError::new(
-                ErrorCode::LeaseLost,
-                "AgentSession heartbeat generation is not the current Task attempt",
-            )
-            .into());
+        if heartbeat_changed {
+            ensure_current_session(&task, session)?;
         }
         return Ok(());
     }
@@ -963,13 +1022,7 @@ fn validate_session_projection(
         return Err(invalid_transition("initial AgentSession must be starting"));
     }
     ensure_projection_matches(&expected, session, "AgentSession")?;
-    if task.attempt != session.generation {
-        return Err(DomainError::new(
-            ErrorCode::LeaseLost,
-            "AgentSession generation is not the current Task attempt",
-        )
-        .into());
-    }
+    ensure_current_session(&task, session)?;
     Ok(())
 }
 
@@ -1028,11 +1081,25 @@ fn validate_lease_projection(
     ensure_current_lease(&task, &session, lease)
 }
 
+fn ensure_current_session(task: &Task, session: &AgentSession) -> StorageResult<()> {
+    if task.attempt != session.generation || task.claimed_by.as_deref() != Some(session.id.as_str())
+    {
+        return Err(DomainError::new(
+            ErrorCode::LeaseLost,
+            "AgentSession is not the session claimed by the current Task attempt",
+        )
+        .into());
+    }
+    Ok(())
+}
+
 fn ensure_current_lease(task: &Task, session: &AgentSession, lease: &Lease) -> StorageResult<()> {
     if task.attempt != lease.generation
         || session.generation != lease.generation
         || session.task_id != lease.task_id
         || session.id != lease.session_id
+        || task.lease_id.as_deref() != Some(lease.id.as_str())
+        || task.claimed_by.as_deref() != Some(session.id.as_str())
     {
         return Err(DomainError::new(
             ErrorCode::LeaseLost,

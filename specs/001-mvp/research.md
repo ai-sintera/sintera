@@ -156,7 +156,10 @@ versions and hashes are locked in `uv.lock`; no source from these projects is co
   foreign keys and WAL for file databases, and commits each event with its projections. Replay verifies
   sequence continuity, previous hashes, and event hashes before returning reconstructed state. Adding
   or upgrading a direct dependency requires a research/manifest review and a locked full-workspace
-  rerun. JSON contract schemas remain unchanged; internal projection payloads live inside the existing
+  rerun. The storage dependency on domain includes the workspace version as required for publication.
+  The canonical root migration and the package-local storage copy are compared byte-for-byte by
+  `tests/test_migration_sync.py`, so crate verification never depends on a file outside its package.
+  JSON contract schemas remain unchanged; internal projection payloads live inside the existing
   event `data` object and do not alter its envelope version.
 
 ## Data boundary changes

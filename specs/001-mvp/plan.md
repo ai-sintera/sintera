@@ -132,7 +132,8 @@ crates/
   skills/             # T001 boundary; registry and promotion in T040
   api/                # T001 library boundary
   cli/                # T001 binary boundary; operator commands in later tasks
-migrations/0001_initial.sql # T010 event, projection, and idempotency schema
+migrations/0001_initial.sql # canonical T010 event/projection/idempotency schema
+crates/storage/src/initial_migration.sql # package-local copy checked byte-for-byte by Python regression
 Cargo.toml              # workspace members, edition 2024, resolver 3, and Rust 1.101.0 MSRV
 Cargo.lock              # workspace-only lock file; no third-party Rust dependencies
 rust-toolchain.toml     # stable Rust 1.101.0 with rustfmt and clippy

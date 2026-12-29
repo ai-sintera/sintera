@@ -67,6 +67,11 @@ Migration rollback is code- and data-aware: before real data exists, revert the 
 the new local database. After event data exists, preserve the database and restore compatible code or
 follow an explicit backup/recovery procedure rather than deleting the audit log.
 
+For the release packaging boundary, keep `migrations/0001_initial.sql` and
+`crates/storage/src/initial_migration.sql` byte-identical; the Python regression suite compares them.
+On a clean committed checkout, `cargo publish --workspace --dry-run --locked` verifies all eight crates,
+including the packaged storage migration.
+
 ## Run negative validation tests
 
 ```bash

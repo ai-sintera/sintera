@@ -423,3 +423,7 @@ by this plan.
 - [x] T904 Reject unsupported projection versions and unknown persisted fields per Constitution II (partial)
 - [x] T905 Enforce single-run graph membership and guarded task success per FR-005 and FR-006 (partial)
 - [x] T906 Refuse unsupported database versions before persistent journal changes per plan: migration strategy (partial)
+- [x] T907 Match Task lease/session identities to their projected Lease and AgentSession per FR-008 (partial)
+- [x] T908 Validate atomic dependency releases independently of projection vector order per FR-006 (partial)
+- [x] T909 Return accepted idempotent results before validating replacement payloads per plan: transaction idempotency (partial)
+- [x] T910 Package versioned crate dependencies and the SQL migration without breaking release dry runs per FR-020 (partial)

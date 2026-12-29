@@ -269,7 +269,7 @@ production registry publication and public rollback were not executed.
 
 - **Final domain/storage command**: `cargo test -p sintera-domain -p sintera-storage --all-features
   --locked`.
-- **Result**: Passed, 40/40 tests: 21 domain and 19 storage tests. The Run 10-state and Task 9-state
+- **Result**: Passed, 43/43 tests: 21 domain and 22 storage tests. The Run 10-state and Task 9-state
   matrices exercise every allowed and rejected pair; AgentSession covers its complete seven-state table.
   Additional cases pin candidate immutability, terminal timestamps, stable error strings, guarded
   success, claim/attempt semantics, bounded retry exhaustion, active-generation heartbeat/output rules,
@@ -285,11 +285,16 @@ production registry publication and public rollback were not executed.
   verified replay. Tests cover sequence gaps, modified hashes, mirrored run metadata, and refusal to
   append after pre-existing corruption. Positive cases execute the full claim, active session,
   heartbeat/renew, candidate verification, complete/release, and terminal recovery-exhaustion paths.
+  Follow-up regressions require Task lease/session IDs to match the created ownership records, prove
+  same-event dependency release is independent of projection vector order, and return the original
+  event before validating an unsupported duplicate payload. `cargo publish --workspace --dry-run
+  --locked --allow-dirty` packaged and verified all eight crates, including storage's package-local SQL
+  migration; no registry upload occurred.
 
 - **Full local Rust gates**: `cargo check --workspace --locked`; `cargo fmt --all --check`;
   `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`; and
   `cargo test --workspace --all-features --locked`.
-- **Result**: All passed on Rust 1.101.0. The workspace suite passed 46/46 tests: the 40 behavior tests
+- **Result**: All passed on Rust 1.101.0. The workspace suite passed 49/49 tests: the 43 behavior tests
   plus six remaining compile-only crate smoke tests. Formatting, Clippy, and locked compilation were
   clean.
 
@@ -297,7 +302,8 @@ production registry publication and public rollback were not executed.
   discovery; `py_compile` for the existing helpers/tests; `bash -n scripts/validate-sdd`; `specify
   integration status`; all three project override resolutions; and `git diff --check`.
 - **Result**: All passed. SDD validation checked 11 unchanged public contracts plus the updated
-  architecture and FR/SC traceability; all 35/35 Python tests passed, integration status was `OK`, and
+  architecture and FR/SC traceability; all 36/36 Python tests passed, including byte-identical canonical
+  and packaged migrations, integration status was `OK`, and
   every override resolved. An initial resolver invocation used `spec` rather than the actual template
   name `spec-template`; the corrected documented names resolved successfully and no project file was
   changed by that invocation.
@@ -324,17 +330,21 @@ production registry publication and public rollback were not executed.
   failing before the transition/migration fixes; all now pass together with the remaining review cases.
   The first scoped Converge also identified unvalidated stored transitions as CRITICAL. After the fixes,
   a second scoped Converge checked T010 and T901–T906 and returned zero findings without modifying
-  `tasks.md`. No independent final MVP verdict is inferred from this scoped review.
+  `tasks.md`. A scoped follow-up confirmed all nine original findings resolved and identified three
+  additional ownership/order/idempotency edge cases; T907–T909 and their regressions address them.
+  T910 records the release packaging correction. The final scoped Converge covered T010 and T901–T910
+  and returned zero findings without modifying `tasks.md`. No independent final MVP verdict is inferred
+  from this scoped review.
 
 ### Clean staged-export verification
 
 - **Command**: Staged all final T010/remediation files, checked `git diff --cached --check`, exported the
   complete index with `git checkout-index` into the new empty directory
-  `/tmp/sintera-t010-release.FhI6u5`, then ran the full locked Rust check/format/Clippy/test set,
+  `/tmp/sintera-t010-final-release.VZlDtL`, then ran the full locked Rust check/format/Clippy/test set,
   `UV_PYTHON=3.11.14 uv sync --frozen --group sdd`, SDD validation, lock check, full Python tests,
   Spec Kit integration, and all template resolutions.
 - **Result**: Passed without the working-tree target directory or virtual environment. The committed
-  toolchain selected Rust 1.101.0, all 46/46 Rust and 35/35 Python tests passed, all 11 contracts and
+  toolchain selected Rust 1.101.0, all 49/49 Rust and 36/36 Python tests passed, all 11 contracts and
   architecture validated, integration status was `OK`, and the three overrides resolved. The export
   contained no provider credentials or external runtime service dependency. Earlier clean exports were
   superseded by this final remediation snapshot and are not presented as final evidence.
@@ -369,6 +379,10 @@ production registry publication and public rollback were not executed.
    corruption paths, generation mismatches, concurrent idempotency, version/unknown-field gaps, mixed-run
    graphs, and unguarded success. T901–T906 were added and completed; the final scoped Converge reported
    zero remaining findings.
+9. Follow-up review found mismatched Task/Session/Lease identities, vector-order-dependent dependency
+   release, and duplicate validation preceding idempotent return. These were reproduced before their
+   fixes and now pass. Release dry run also exposed a missing dependency version and package-external
+   migration; both were corrected, and all eight crates subsequently packaged and verified.
 
 ## Known limitations
 
