@@ -1,6 +1,6 @@
 # Data Model: Sintera MVP
 
-**Status**: T010 implements Run, Task, AgentSession, Lease, events, and replay; T020 adds local execution orchestration without a storage migration; Skill and Experiment behavior remains assigned to T040
+**Status**: T010 implements Run, Task, AgentSession, Lease, events, and replay; T020 adds local execution orchestration without a storage migration; T030 adds resumable recovery and immutable evidence on migration version 1; Skill and Experiment behavior remains assigned to T040
 
 ## Identity and common rules
 
@@ -65,6 +65,7 @@ start/end timestamps.
 
 ```text
 starting -> active -> completed
+starting -> stale -> retired       # lease expired before activation or first heartbeat
 starting -> active -> stale -> retired
 starting -> active -> terminating -> retired
 starting -> active -> terminating -> completed
@@ -124,10 +125,19 @@ baseline|optimizing|validating -> failed
 
 ## EvidenceBundle
 
-An evidence bundle binds one run and candidate revision to executed checks, review, evaluator pack,
-trajectory hash, recovery events, known limitations, and creation time. It is immutable after the
-terminal decision. Any reused check or review must have the same candidate hash; otherwise it is
-separate evidence, not a valid substitution.
+An evidence bundle binds one run, base revision, and candidate revision to executed checks, a distinct
+reviewer session and generation, evaluator identity and content hash, trajectory/artifact hashes,
+recovery event identities and hashes, known limitations, creation time, and terminal state. It follows
+`evidence-bundle.v1` and is immutable after the terminal decision. Every check, review, and artifact
+must have the same candidate identity; mismatches are separate invalid evidence, never substitutions.
+The canonical `content_hash` excludes only that field. The write-once `evidence.json` file and the
+identical bundle embedded in the terminal event must agree. Replay verifies both, recomputes every
+artifact and event hash, and derives the terminal state from the recorded checks and review.
+
+Recovery and terminal finalization are resumable across process restart. Stable request identities
+prevent duplicate recovery or final events. A prepared evidence file without a terminal event is not an
+accepted result; retry validates and reuses it only when its candidate and gate outcome are equivalent.
+A terminal event without the identical valid evidence file is incomplete and fails replay.
 
 ## Transaction and idempotency boundaries
 
@@ -137,9 +147,10 @@ separate evidence, not a valid substitution.
 | Claim task | Task state, session, lease, claim event | Current generation only |
 | Heartbeat | Lease expiration and heartbeat event | Session ID plus generation |
 | Submit result | Result, task transition, lease release | Session ID, generation, result ID |
-| Recover stale task | Retire session, release lease, increment attempt, requeue | Recovery event ID |
+| Recover stale task | Stale/retired session transitions, lease release, bounded retry, and ready requeue through stable recovery events | Recovery task ID plus generation |
+| Submit late result | Candidate-pinned rejection audit event without projection mutation | Session ID, generation, and result ID |
 | Pin candidate | Run transition to verification and candidate event | Run ID plus candidate revision |
-| Record check/review | Evidence entry tied to candidate | Check/review ID plus candidate |
+| Record check/review | Candidate-pinned records embedded with the evidence and terminal event | Run ID, candidate, check/review ID |
 | Promote or roll back | Skill pointer, version state, gate decision, event | Experiment or decision ID |
 
 T020 computes `Run.worktree_path` before the initial Run projection and never changes it afterward.
@@ -150,6 +161,20 @@ successful output persists Task completion and lease release together. After the
 that same value. `Run.finished_at` remains null in T020's `verifying` outcome. Provider timeouts are
 execution failures and no late process output is accepted. Canonical trajectories are filesystem artifacts,
 not additional SQLite projections, so migration version 1 remains unchanged.
+
+T030 retains `Task.lease_id` and `Task.claimed_by` on retry/ready/cancel as historical last-claim
+metadata. A new claim overwrites both with a new generation only after every earlier task lease is
+released. Successful completion requires the current active session and lease in addition to task state,
+and the same transaction completes the session and releases the lease. Pause forbids new claims but does
+not invalidate an active current attempt. Cancellation can terminate active child processes only through
+the coordinator's caller-supplied process boundary; durable `cancelled` requires no active lease or live
+session.
+
+T030 verification events embed the complete `evidence-bundle.v1` value in existing `Event.data` and add
+only a terminal Run projection. `Store.events` exposes the verified hash chain for evidence replay. No
+new projection table or migration is introduced. The built-in fixture evaluator uses the existing
+bounded provider process implementation for fixed local Git commands; arbitrary evaluator commands are
+not admitted.
 
 ## Initial error codes
 
@@ -165,6 +190,7 @@ not additional SQLite projections, so migration version 1 remains unchanged.
 | `lease_lost` | Session generation is no longer current | Discard late output and use current attempt |
 | `recovery_budget_exhausted` | Another retry would exceed budget | Fail and inspect prior attempts |
 | `candidate_revision_mismatch` | Evidence belongs to another candidate | Recompute against the pinned candidate |
+| `evidence_immutable` | An existing evidence bundle differs from the requested terminal value | Preserve the original; replay and investigate the mismatch |
 | `process_timeout` | Provider, evaluator, or optimizer exceeds its limit | Terminate and apply task-specific retry policy |
 | `execution_failed` | Provider exits unsuccessfully or local execution cannot finish | Preserve the failed run and released lease; inspect diagnostics |
 | `promotion_gate_failed` | Baseline, held-out, security, or quality gate fails | Reject candidate; retain current version |

@@ -153,7 +153,7 @@ fn execute_completes_the_fixture_and_emits_run_and_canonical_trajectories() {
 }
 
 #[test]
-fn execute_requires_wait_and_run_does_not_claim_final_verification() {
+fn execute_requires_wait_and_run_completes_with_candidate_pinned_evidence() {
     let fixture = Fixture::new();
     let status = Command::new(env!("CARGO_BIN_EXE_sintera"))
         .arg("execute")
@@ -171,8 +171,33 @@ fn execute_requires_wait_and_run_does_not_claim_final_verification() {
         .args(["--brief", "Fix fixture", "--wait"])
         .output()
         .unwrap();
-    assert_eq!(output.status.code(), Some(4));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("T030.2"));
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let run: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(run["state"], "completed");
+    assert!(run["finished_at"].is_string());
+    let candidate = run["candidate_revision"].as_str().unwrap();
+    let evidence_path = fixture
+        .repository
+        .join(".sintera/artifacts")
+        .join(run["id"].as_str().unwrap())
+        .join("evidence.json");
+    let evidence: serde_json::Value =
+        serde_json::from_slice(&fs::read(evidence_path).unwrap()).unwrap();
+    assert_eq!(evidence["schema_version"], "1.0");
+    assert_eq!(evidence["candidate_revision"], candidate);
+    assert_eq!(evidence["terminal_state"], "completed");
+    assert!(
+        evidence["checks"].as_array().unwrap().iter().all(|check| {
+            check["candidate_revision"] == candidate && check["status"] == "passed"
+        })
+    );
+    assert_eq!(evidence["review"]["candidate_revision"], candidate);
+    assert_eq!(evidence["review"]["decision"], "approved");
 }
 
 #[test]

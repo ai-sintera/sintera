@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "id": "fixture-checks",
+  "version": "1.0.0",
+  "content_hash": "7785af630adab2f40703adf4a1ba1b00df7fa1df515ae6ff043f9ceef1bfb273",
+  "command": ["internal:fixture-candidate-v1"],
+  "timeout_seconds": 10,
+  "capabilities": ["linux", "git"],
+  "input_schema": "run.v1",
+  "output_schema": "evidence-bundle.v1",
+  "evidence_files": ["evidence.json"]
+}

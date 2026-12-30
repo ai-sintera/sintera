@@ -56,7 +56,12 @@ class ValidateSddTests(unittest.TestCase):
             self.assert_validation_error(checkout, "constitution.md", "missing")
 
     def test_missing_contract_schema_fails(self) -> None:
-        for contract in ("run.v1.json", "provider-request.v1.json", "provider-response.v1.json"):
+        for contract in (
+            "run.v1.json",
+            "provider-request.v1.json",
+            "provider-response.v1.json",
+            "evidence-bundle.v1.json",
+        ):
             with self.subTest(contract=contract), tempfile.TemporaryDirectory() as directory:
                 checkout = self.make_checkout(Path(directory))
                 (checkout / "specs/001-mvp/contracts" / contract).unlink()
@@ -75,6 +80,12 @@ class ValidateSddTests(unittest.TestCase):
             checkout = self.make_checkout(Path(directory))
             (checkout / "specs/001-mvp/decisions/ADR-002.md").unlink()
             self.assert_validation_error(checkout, "ADR-002.md", "missing")
+
+    def test_t030_evidence_contract_and_adr_are_required(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = self.make_checkout(Path(directory))
+            (checkout / "specs/001-mvp/decisions/ADR-003.md").unlink()
+            self.assert_validation_error(checkout, "ADR-003.md", "missing")
 
     def test_invalid_contract_schema_fails(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

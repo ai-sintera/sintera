@@ -371,6 +371,7 @@ fn agent_session_transition_table_is_complete_and_fail_closed() {
     let allowed = [
         (Starting, Active),
         (Starting, Failed),
+        (Starting, Stale),
         (Active, Completed),
         (Active, Stale),
         (Active, Terminating),
@@ -484,6 +485,7 @@ fn stable_error_codes_match_the_versioned_domain_vocabulary() {
             ErrorCode::CandidateRevisionMismatch,
             "candidate_revision_mismatch",
         ),
+        (ErrorCode::EvidenceImmutable, "evidence_immutable"),
         (ErrorCode::ProcessTimeout, "process_timeout"),
         (ErrorCode::ExecutionFailed, "execution_failed"),
         (ErrorCode::PromotionGateFailed, "promotion_gate_failed"),

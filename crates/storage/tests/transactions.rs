@@ -9,8 +9,8 @@ use std::{
 
 use rusqlite::Connection;
 use sintera_domain::{
-    AgentSession, ErrorCode, Event, Lease, NewEvent, OffsetDateTime, Run, RunState, Task, TaskRole,
-    TaskState,
+    AgentSession, AgentSessionState, ErrorCode, Event, Lease, LeaseReleaseReason, NewEvent,
+    OffsetDateTime, Run, RunState, Task, TaskRole, TaskState,
 };
 use sintera_storage::{ProjectionSet, StorageError, Store};
 
@@ -80,6 +80,165 @@ fn admit_event(store: &mut Store) -> Event {
             ProjectionSet::default().with_run(projected),
         )
         .unwrap()
+}
+
+fn admit_ready_task(store: &mut Store, recovery_budget: u32) -> (Run, Task) {
+    let mut projected_run = run();
+    projected_run.recovery_budget = recovery_budget;
+    projected_run
+        .transition_to(RunState::Admitted, at(1))
+        .unwrap();
+    let mut projected_task = task("task-1", "root");
+    projected_task.transition_to(TaskState::Ready).unwrap();
+    store
+        .append_event(
+            NewEvent::new(
+                "event-admit-ready",
+                "run-1",
+                "run.admitted",
+                at(1),
+                "test",
+                BASE,
+            ),
+            ProjectionSet::default()
+                .with_run(projected_run.clone())
+                .with_task(projected_task.clone()),
+        )
+        .unwrap();
+    projected_run
+        .transition_to(RunState::Planning, at(2))
+        .unwrap();
+    store
+        .append_event(
+            NewEvent::new(
+                "event-planning-ready",
+                "run-1",
+                "run.planning",
+                at(2),
+                "test",
+                BASE,
+            ),
+            ProjectionSet::default().with_run(projected_run.clone()),
+        )
+        .unwrap();
+    projected_run
+        .transition_to(RunState::Running, at(3))
+        .unwrap();
+    store
+        .append_event(
+            NewEvent::new(
+                "event-running-ready",
+                "run-1",
+                "run.running",
+                at(3),
+                "test",
+                BASE,
+            ),
+            ProjectionSet::default().with_run(projected_run.clone()),
+        )
+        .unwrap();
+    (projected_run, projected_task)
+}
+
+fn claim_ready_task(
+    store: &mut Store,
+    projected_run: &Run,
+    projected_task: &mut Task,
+    claimed_at: i64,
+    expires_at: i64,
+) -> (AgentSession, Lease) {
+    projected_task.claim("lease-1", "session-1").unwrap();
+    let session = AgentSession::new(
+        "session-1",
+        "task-1",
+        1,
+        TaskRole::Worker,
+        "provider",
+        "model",
+        "worker",
+        at(claimed_at),
+    )
+    .unwrap();
+    let lease = Lease::new("lease-1", "task-1", "session-1", 1, at(expires_at)).unwrap();
+    store
+        .append_event(
+            NewEvent::new(
+                "event-claim-ready",
+                "run-1",
+                "task.leased",
+                at(claimed_at),
+                "test",
+                BASE,
+            ),
+            ProjectionSet::default()
+                .with_run(projected_run.clone())
+                .with_task(projected_task.clone())
+                .with_session(session.clone())
+                .with_lease(lease.clone()),
+        )
+        .unwrap();
+    (session, lease)
+}
+
+fn activate_claimed_task(
+    store: &mut Store,
+    projected_task: &mut Task,
+    session: &mut AgentSession,
+    seconds: i64,
+) {
+    projected_task.transition_to(TaskState::Running).unwrap();
+    session
+        .transition_to(AgentSessionState::Active, at(seconds))
+        .unwrap();
+    store
+        .append_event(
+            NewEvent::new(
+                "event-helper-active",
+                "run-1",
+                "session.active",
+                at(seconds),
+                "test",
+                BASE,
+            ),
+            ProjectionSet::default()
+                .with_task(projected_task.clone())
+                .with_session(session.clone()),
+        )
+        .unwrap();
+}
+
+fn complete_claimed_task(
+    store: &mut Store,
+    projected_run: &Run,
+    projected_task: &mut Task,
+    session: &mut AgentSession,
+    lease: &mut Lease,
+    seconds: i64,
+) {
+    projected_task.complete("result-current").unwrap();
+    session
+        .transition_to(AgentSessionState::Completed, at(seconds))
+        .unwrap();
+    lease
+        .release(LeaseReleaseReason::Completed, at(seconds))
+        .unwrap();
+    store
+        .append_event(
+            NewEvent::new(
+                "event-helper-success",
+                "run-1",
+                "task.succeeded",
+                at(seconds),
+                "test",
+                BASE,
+            ),
+            ProjectionSet::default()
+                .with_run(projected_run.clone())
+                .with_task(projected_task.clone())
+                .with_session(session.clone())
+                .with_lease(lease.clone()),
+        )
+        .unwrap();
 }
 
 #[test]
@@ -591,9 +750,23 @@ fn lease_cannot_reference_a_session_from_another_task() {
         .append_event(
             event("event-admit-tasks", None),
             ProjectionSet::default()
-                .with_run(admitted)
+                .with_run(admitted.clone())
                 .with_task(task_a.clone())
                 .with_task(task_b.clone()),
+        )
+        .unwrap();
+    admitted.transition_to(RunState::Planning, at(1)).unwrap();
+    store
+        .append_event(
+            event("event-plan-tasks", None),
+            ProjectionSet::default().with_run(admitted.clone()),
+        )
+        .unwrap();
+    admitted.transition_to(RunState::Running, at(1)).unwrap();
+    store
+        .append_event(
+            event("event-run-tasks", None),
+            ProjectionSet::default().with_run(admitted),
         )
         .unwrap();
 
@@ -609,12 +782,14 @@ fn lease_cannot_reference_a_session_from_another_task() {
         at(1),
     )
     .unwrap();
+    let lease_a = Lease::new("lease-a", "task-a", "session-a", 1, at(30)).unwrap();
     store
         .append_event(
             event("event-claim-a", None),
             ProjectionSet::default()
                 .with_task(task_a)
-                .with_session(session_a),
+                .with_session(session_a)
+                .with_lease(lease_a),
         )
         .unwrap();
 
@@ -630,7 +805,8 @@ fn lease_cannot_reference_a_session_from_another_task() {
         .unwrap_err();
     assert_eq!(error.domain_code(), Some(ErrorCode::LeaseLost));
     let snapshot = store.snapshot("run-1").unwrap();
-    assert!(snapshot.leases.is_empty());
+    assert_eq!(snapshot.leases.len(), 1);
+    assert_eq!(snapshot.leases[0].id, "lease-a");
     assert_eq!(
         snapshot
             .tasks
@@ -781,11 +957,31 @@ fn valid_claim_heartbeat_completion_and_release_sequence_commits_and_replays() {
     projected_run
         .transition_to(RunState::Completed, at(7))
         .unwrap();
+    let mut terminal = NewEvent::new(
+        "event-7",
+        "run-1",
+        "verification.completed",
+        at(7),
+        "test",
+        BASE,
+    )
+    .with_candidate_revision(CANDIDATE);
+    terminal.data = serde_json::json!({
+        "evidence_content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "evidence": {
+            "schema_version": "1.0",
+            "run_id": "run-1",
+            "base_revision": BASE,
+            "candidate_revision": CANDIDATE,
+            "terminal_state": "completed",
+            "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": [{"candidate_revision": CANDIDATE, "status": "passed"}],
+            "review": {"candidate_revision": CANDIDATE, "decision": "approved", "generation": 1},
+            "artifacts": [{"path": "patch.diff", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]
+        }
+    });
     store
-        .append_event(
-            NewEvent::new("event-7", "run-1", "run.completed", at(7), "test", BASE),
-            ProjectionSet::default().with_run(projected_run),
-        )
+        .append_event(terminal, ProjectionSet::default().with_run(projected_run))
         .unwrap();
 
     let projected = store.snapshot("run-1").unwrap();
@@ -800,46 +996,60 @@ fn valid_claim_heartbeat_completion_and_release_sequence_commits_and_replays() {
 #[test]
 fn recovery_budget_exhaustion_commits_the_terminal_failure() {
     let mut store = Store::in_memory().unwrap();
-    let mut projected_run = Run::new("run-1", "brief", "/repo", BASE, 1, 0, at(0)).unwrap();
-    projected_run
-        .transition_to(RunState::Admitted, at(1))
+    let (mut projected_run, mut projected_task) = admit_ready_task(&mut store, 0);
+    let (mut session, mut lease) =
+        claim_ready_task(&mut store, &projected_run, &mut projected_task, 4, 30);
+    projected_task.transition_to(TaskState::Running).unwrap();
+    session
+        .transition_to(AgentSessionState::Active, at(5))
         .unwrap();
-    let mut projected_task = task("task-1", "root");
-    projected_task.transition_to(TaskState::Ready).unwrap();
     store
         .append_event(
-            event("event-1", None),
+            NewEvent::new(
+                "event-budget-active",
+                "run-1",
+                "session.active",
+                at(5),
+                "test",
+                BASE,
+            ),
             ProjectionSet::default()
-                .with_run(projected_run)
-                .with_task(projected_task.clone()),
+                .with_task(projected_task.clone())
+                .with_session(session.clone()),
         )
         .unwrap();
 
-    projected_task.claim("lease-1", "session-1").unwrap();
-    store
-        .append_event(
-            event("event-2", None),
-            ProjectionSet::default().with_task(projected_task.clone()),
-        )
-        .unwrap();
-    projected_task.transition_to(TaskState::Running).unwrap();
-    store
-        .append_event(
-            event("event-3", None),
-            ProjectionSet::default().with_task(projected_task.clone()),
-        )
-        .unwrap();
     let error = projected_task.retry_or_fail(0).unwrap_err();
     assert_eq!(error.code(), ErrorCode::RecoveryBudgetExhausted);
+    session
+        .transition_to(AgentSessionState::Failed, at(6))
+        .unwrap();
+    lease.release(LeaseReleaseReason::Failed, at(6)).unwrap();
+    projected_run
+        .transition_to(RunState::Failed, at(6))
+        .unwrap();
     store
         .append_event(
-            event("event-4", None),
-            ProjectionSet::default().with_task(projected_task),
+            NewEvent::new(
+                "event-budget-failed",
+                "run-1",
+                "recovery.exhausted",
+                at(6),
+                "test",
+                BASE,
+            ),
+            ProjectionSet::default()
+                .with_run(projected_run)
+                .with_task(projected_task)
+                .with_session(session)
+                .with_lease(lease),
         )
         .unwrap();
 
     let projected = store.snapshot("run-1").unwrap();
     assert_eq!(projected.tasks[0].state, TaskState::Failed);
+    assert_eq!(projected.run.as_ref().unwrap().state, RunState::Failed);
+    assert!(projected.leases[0].released_at.is_some());
     assert_eq!(projected, store.replay_run("run-1").unwrap());
 }
 
@@ -909,27 +1119,65 @@ fn same_event_dependency_release_is_independent_of_projection_order() {
         .append_event(
             event("event-admit-ordered", None),
             ProjectionSet::default()
-                .with_run(admitted)
+                .with_run(admitted.clone())
                 .with_task(root.clone())
                 .with_task(child.clone()),
         )
         .unwrap();
+    admitted.transition_to(RunState::Planning, at(1)).unwrap();
+    store
+        .append_event(
+            event("event-plan-ordered", None),
+            ProjectionSet::default().with_run(admitted.clone()),
+        )
+        .unwrap();
+    admitted.transition_to(RunState::Running, at(1)).unwrap();
+    store
+        .append_event(
+            event("event-run-ordered", None),
+            ProjectionSet::default().with_run(admitted),
+        )
+        .unwrap();
     root.claim("lease-root", "session-root").unwrap();
+    let mut session = AgentSession::new(
+        "session-root",
+        "task-root",
+        1,
+        TaskRole::Worker,
+        "provider",
+        "model",
+        "worker",
+        at(1),
+    )
+    .unwrap();
+    let mut lease = Lease::new("lease-root", "task-root", "session-root", 1, at(30)).unwrap();
     store
         .append_event(
             event("event-claim-root", None),
-            ProjectionSet::default().with_task(root.clone()),
+            ProjectionSet::default()
+                .with_task(root.clone())
+                .with_session(session.clone())
+                .with_lease(lease.clone()),
         )
         .unwrap();
     root.transition_to(TaskState::Running).unwrap();
+    session
+        .transition_to(AgentSessionState::Active, at(1))
+        .unwrap();
     store
         .append_event(
             event("event-running-root", None),
-            ProjectionSet::default().with_task(root.clone()),
+            ProjectionSet::default()
+                .with_task(root.clone())
+                .with_session(session.clone()),
         )
         .unwrap();
 
     root.complete("result-root").unwrap();
+    session
+        .transition_to(AgentSessionState::Completed, at(1))
+        .unwrap();
+    lease.release(LeaseReleaseReason::Completed, at(1)).unwrap();
     let mut ready_child = child;
     ready_child.transition_to(TaskState::Ready).unwrap();
     store
@@ -937,7 +1185,9 @@ fn same_event_dependency_release_is_independent_of_projection_order() {
             event("event-release-child", None),
             ProjectionSet::default()
                 .with_task(ready_child)
-                .with_task(root),
+                .with_task(root)
+                .with_session(session)
+                .with_lease(lease),
         )
         .unwrap();
 
@@ -969,4 +1219,361 @@ fn duplicate_identity_returns_original_before_replacement_validation() {
         .unwrap();
     assert_eq!(repeated, original);
     assert_eq!(store.event_count("run-1").unwrap(), 1);
+}
+
+#[test]
+fn paused_run_rejects_a_new_claim_atomically() {
+    let mut store = Store::in_memory().unwrap();
+    let (mut projected_run, mut projected_task) = admit_ready_task(&mut store, 2);
+    projected_run
+        .transition_to(RunState::Paused, at(4))
+        .unwrap();
+    store
+        .append_event(
+            NewEvent::new("event-pause", "run-1", "run.paused", at(4), "test", BASE),
+            ProjectionSet::default().with_run(projected_run.clone()),
+        )
+        .unwrap();
+
+    projected_task.claim("lease-1", "session-1").unwrap();
+    let session = AgentSession::new(
+        "session-1",
+        "task-1",
+        1,
+        TaskRole::Worker,
+        "provider",
+        "model",
+        "worker",
+        at(5),
+    )
+    .unwrap();
+    let lease = Lease::new("lease-1", "task-1", "session-1", 1, at(30)).unwrap();
+    let error = store
+        .append_event(
+            NewEvent::new(
+                "event-paused-claim",
+                "run-1",
+                "task.leased",
+                at(5),
+                "test",
+                BASE,
+            ),
+            ProjectionSet::default()
+                .with_task(projected_task)
+                .with_session(session)
+                .with_lease(lease),
+        )
+        .unwrap_err();
+    assert_eq!(error.domain_code(), Some(ErrorCode::InvalidTransition));
+    let snapshot = store.snapshot("run-1").unwrap();
+    assert_eq!(snapshot.tasks[0].state, TaskState::Ready);
+    assert!(snapshot.sessions.is_empty());
+    assert!(snapshot.leases.is_empty());
+}
+
+#[test]
+fn expired_current_lease_cannot_commit_a_late_success() {
+    let mut store = Store::in_memory().unwrap();
+    let (projected_run, mut projected_task) = admit_ready_task(&mut store, 2);
+    let (mut session, mut lease) =
+        claim_ready_task(&mut store, &projected_run, &mut projected_task, 4, 10);
+    projected_task.transition_to(TaskState::Running).unwrap();
+    session
+        .transition_to(AgentSessionState::Active, at(5))
+        .unwrap();
+    store
+        .append_event(
+            NewEvent::new(
+                "event-active-late",
+                "run-1",
+                "session.active",
+                at(5),
+                "test",
+                BASE,
+            ),
+            ProjectionSet::default()
+                .with_task(projected_task.clone())
+                .with_session(session.clone()),
+        )
+        .unwrap();
+
+    projected_task.complete("result-late").unwrap();
+    session
+        .transition_to(AgentSessionState::Completed, at(11))
+        .unwrap();
+    lease
+        .release(LeaseReleaseReason::Completed, at(11))
+        .unwrap();
+    let error = store
+        .append_event(
+            NewEvent::new(
+                "event-late-success",
+                "run-1",
+                "task.succeeded",
+                at(11),
+                "test",
+                BASE,
+            ),
+            ProjectionSet::default()
+                .with_task(projected_task)
+                .with_session(session)
+                .with_lease(lease),
+        )
+        .unwrap_err();
+    assert_eq!(error.domain_code(), Some(ErrorCode::LeaseLost));
+    let snapshot = store.snapshot("run-1").unwrap();
+    assert_eq!(snapshot.tasks[0].state, TaskState::Running);
+    assert_eq!(snapshot.sessions[0].state, AgentSessionState::Active);
+    assert!(snapshot.leases[0].released_at.is_none());
+}
+
+#[test]
+fn success_requires_same_event_session_completion_and_lease_release() {
+    let mut store = Store::in_memory().unwrap();
+    let (projected_run, mut projected_task) = admit_ready_task(&mut store, 2);
+    let (mut session, _lease) =
+        claim_ready_task(&mut store, &projected_run, &mut projected_task, 4, 30);
+    projected_task.transition_to(TaskState::Running).unwrap();
+    session
+        .transition_to(AgentSessionState::Active, at(5))
+        .unwrap();
+    store
+        .append_event(
+            NewEvent::new(
+                "event-active-dangling",
+                "run-1",
+                "session.active",
+                at(5),
+                "test",
+                BASE,
+            ),
+            ProjectionSet::default()
+                .with_task(projected_task.clone())
+                .with_session(session),
+        )
+        .unwrap();
+
+    projected_task.complete("result-dangling").unwrap();
+    let error = store
+        .append_event(
+            NewEvent::new(
+                "event-dangling-success",
+                "run-1",
+                "task.succeeded",
+                at(6),
+                "test",
+                BASE,
+            ),
+            ProjectionSet::default().with_task(projected_task),
+        )
+        .unwrap_err();
+    assert_eq!(error.domain_code(), Some(ErrorCode::LeaseLost));
+    assert_eq!(
+        store.snapshot("run-1").unwrap().tasks[0].state,
+        TaskState::Running
+    );
+}
+
+#[test]
+fn completed_run_requires_candidate_pinned_passed_evidence_event() {
+    let mut store = Store::in_memory().unwrap();
+    let (mut projected_run, mut projected_task) = admit_ready_task(&mut store, 2);
+    let (mut session, mut lease) =
+        claim_ready_task(&mut store, &projected_run, &mut projected_task, 4, 30);
+    activate_claimed_task(&mut store, &mut projected_task, &mut session, 5);
+    complete_claimed_task(
+        &mut store,
+        &projected_run,
+        &mut projected_task,
+        &mut session,
+        &mut lease,
+        6,
+    );
+    projected_run.begin_verification(CANDIDATE, at(7)).unwrap();
+    store
+        .append_event(
+            NewEvent::new(
+                "event-pin-bypass",
+                "run-1",
+                "run.verifying",
+                at(7),
+                "test",
+                BASE,
+            )
+            .with_candidate_revision(CANDIDATE),
+            ProjectionSet::default().with_run(projected_run.clone()),
+        )
+        .unwrap();
+
+    projected_run
+        .transition_to(RunState::Completed, at(8))
+        .unwrap();
+    let error = store
+        .append_event(
+            NewEvent::new(
+                "event-ungated-complete",
+                "run-1",
+                "run.completed",
+                at(8),
+                "test",
+                BASE,
+            )
+            .with_candidate_revision(CANDIDATE),
+            ProjectionSet::default().with_run(projected_run),
+        )
+        .unwrap_err();
+    assert_eq!(error.domain_code(), Some(ErrorCode::InvalidTransition));
+    assert_eq!(
+        store.snapshot("run-1").unwrap().run.unwrap().state,
+        RunState::Verifying
+    );
+}
+
+#[test]
+fn cancelling_run_rejects_direct_task_activation() {
+    let mut store = Store::in_memory().unwrap();
+    let (mut projected_run, mut projected_task) = admit_ready_task(&mut store, 2);
+    let (mut session, _lease) =
+        claim_ready_task(&mut store, &projected_run, &mut projected_task, 4, 30);
+    projected_run
+        .transition_to(RunState::Cancelling, at(5))
+        .unwrap();
+    store
+        .append_event(
+            NewEvent::new(
+                "event-cancel-activate",
+                "run-1",
+                "run.cancelling",
+                at(5),
+                "test",
+                BASE,
+            ),
+            ProjectionSet::default().with_run(projected_run),
+        )
+        .unwrap();
+
+    projected_task.transition_to(TaskState::Running).unwrap();
+    session
+        .transition_to(AgentSessionState::Active, at(6))
+        .unwrap();
+    let error = store
+        .append_event(
+            NewEvent::new(
+                "event-cancelled-active",
+                "run-1",
+                "session.active",
+                at(6),
+                "test",
+                BASE,
+            ),
+            ProjectionSet::default()
+                .with_task(projected_task)
+                .with_session(session),
+        )
+        .unwrap_err();
+    assert_eq!(error.domain_code(), Some(ErrorCode::InvalidTransition));
+    let snapshot = store.snapshot("run-1").unwrap();
+    assert_eq!(snapshot.tasks[0].state, TaskState::Leased);
+    assert_eq!(snapshot.sessions[0].state, AgentSessionState::Starting);
+}
+
+#[test]
+fn cancelling_run_rejects_direct_heartbeat() {
+    let mut store = Store::in_memory().unwrap();
+    let (mut projected_run, mut projected_task) = admit_ready_task(&mut store, 2);
+    let (mut session, mut lease) =
+        claim_ready_task(&mut store, &projected_run, &mut projected_task, 4, 30);
+    activate_claimed_task(&mut store, &mut projected_task, &mut session, 5);
+    projected_run
+        .transition_to(RunState::Cancelling, at(6))
+        .unwrap();
+    store
+        .append_event(
+            NewEvent::new(
+                "event-cancel-heartbeat",
+                "run-1",
+                "run.cancelling",
+                at(6),
+                "test",
+                BASE,
+            ),
+            ProjectionSet::default().with_run(projected_run),
+        )
+        .unwrap();
+
+    session.heartbeat(1, at(7)).unwrap();
+    lease.renew(&session, 1, at(7), at(40)).unwrap();
+    let error = store
+        .append_event(
+            NewEvent::new(
+                "event-cancelled-heartbeat",
+                "run-1",
+                "session.heartbeat",
+                at(7),
+                "test",
+                BASE,
+            ),
+            ProjectionSet::default()
+                .with_session(session)
+                .with_lease(lease),
+        )
+        .unwrap_err();
+    assert_eq!(error.domain_code(), Some(ErrorCode::LeaseLost));
+    let snapshot = store.snapshot("run-1").unwrap();
+    assert!(snapshot.sessions[0].last_heartbeat.is_none());
+    assert_eq!(snapshot.leases[0].expires_at, at(30));
+
+    let mut lease_only = snapshot.leases[0].clone();
+    lease_only
+        .renew(&snapshot.sessions[0], 1, at(8), at(41))
+        .unwrap();
+    let error = store
+        .append_event(
+            NewEvent::new(
+                "event-cancelled-lease-only-heartbeat",
+                "run-1",
+                "session.heartbeat",
+                at(8),
+                "test",
+                BASE,
+            ),
+            ProjectionSet::default().with_lease(lease_only),
+        )
+        .unwrap_err();
+    assert_eq!(error.domain_code(), Some(ErrorCode::LeaseLost));
+    assert_eq!(
+        store.snapshot("run-1").unwrap().leases[0].expires_at,
+        at(30)
+    );
+}
+
+#[test]
+fn session_completion_requires_same_event_task_success() {
+    let mut store = Store::in_memory().unwrap();
+    let (projected_run, mut projected_task) = admit_ready_task(&mut store, 2);
+    let (mut session, _lease) =
+        claim_ready_task(&mut store, &projected_run, &mut projected_task, 4, 30);
+    activate_claimed_task(&mut store, &mut projected_task, &mut session, 5);
+
+    session
+        .transition_to(AgentSessionState::Completed, at(6))
+        .unwrap();
+    let error = store
+        .append_event(
+            NewEvent::new(
+                "event-orphan-complete",
+                "run-1",
+                "session.completed",
+                at(6),
+                "test",
+                BASE,
+            ),
+            ProjectionSet::default().with_session(session),
+        )
+        .unwrap_err();
+    assert_eq!(error.domain_code(), Some(ErrorCode::LeaseLost));
+    assert_eq!(
+        store.snapshot("run-1").unwrap().sessions[0].state,
+        AgentSessionState::Active
+    );
 }

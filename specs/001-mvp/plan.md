@@ -1,6 +1,6 @@
 # Implementation Plan: Sintera MVP
 
-**Branch**: `feat/t020-local-execution` | **Date**: 2026-12-29 | **Spec**: [spec.md](./spec.md)
+**Branch**: `feat/t030-recovery-verification` | **Date**: 2026-12-30 | **Spec**: [spec.md](./spec.md)
 
 ## Summary
 
@@ -28,6 +28,16 @@ applies only validated relative writes, commits one candidate, redacts provider 
 run projection; it neither completes final verification nor changes existing `sintera run` semantics.
 ADR-002 records this boundary, the new provider contracts, and the explicit `api -> runner` dependency.
 
+T030 adds the missing recovery and final verification gates without changing migration version 1 or the
+execution-only `execute` behavior. The coordinator reconciles expired leases through resumable durable
+stale/retire/retry/ready events, rejects late generations with audit-only events, and implements pause,
+resume, and child-terminating cancellation. Storage validates current-generation successful completion
+and same-event lease cleanup. The evaluator independently replays trajectory/artifact hashes and review,
+runs the content-pinned built-in fixture pack through the existing bounded process implementation, and
+writes one immutable `evidence-bundle.v1` document. The coordinator embeds that identical bundle in the
+terminal event; only passing checks and an approved distinct review permit `completed`. ADR-003 declares
+the new `coordinator -> evaluator` and `evaluator -> providers` edges and the additive evidence contract.
+
 ## Technical Context
 
 **Language/Version**: Python 3.11+ for SDD validation; Rust 1.101.0 stable for the T001 workspace,
@@ -46,10 +56,15 @@ versions and checksums live in Cargo.lock and their licenses/compatibility are r
 T020 reuses those exact serialization, time, and hashing crates and declares the already locked libc
 0.2.192 (MIT OR Apache-2.0) directly for Unix process-group termination. It adds no async runtime,
 network stack, CLI parser, or JSON Schema runtime dependency.
+T030 adds no third-party package or version. Coordinator/evaluator declare only existing workspace crates
+and the already locked serde, serde_json, time, and sha2 dependencies; the generic bounded command
+primitive reuses the provider crate's existing libc process-group boundary.
 **Storage**: Versioned Markdown, YAML, TOML, and JSON in T000/T003; GitHub check output for the captured
 cargo test log in T002; immutable GitHub release assets and crates.io packages after T003 publication;
 planned SQLite WAL plus artifact filesystem for runtime tasks; T010 introduces migration version 1 for
-events, run/task/session/lease projections, and per-run request idempotency
+events, run/task/session/lease projections, and per-run request idempotency. T030 keeps that schema,
+adds verified raw-event export, and stores candidate-pinned immutable evidence as a filesystem artifact
+whose identical JSON value is embedded in the terminal event
 **Testing**: Python `unittest`, JSON Schema and OpenAPI validation, template resolution checks; T001
 `cargo check --workspace --locked` plus eight compile-only smoke tests; T002 static workflow regression
 tests, aggregate-result simulations, actionlint, local Rust/SDD commands, and an actual pull request
@@ -103,6 +118,14 @@ persists state; provider output is untrusted, redacted, bounded, and normalized 
 Timeout, process-group kill, lease heartbeat, failure, rollback, and explicit non-goals are covered by the
 T020 tests below. No executor self-approval or final SC-004 evidence-bundle claim is permitted.
 
+T030 passes the design gate under principles I–IV and VI–VIII. Rust coordinator/storage own every state
+mutation, the new evidence schema and architecture edges precede implementation, and fixed evaluator
+commands inherit the existing isolation/lifetime controls. A distinct reviewer plus deterministic checks
+gate coordinator-owned completion; failed evidence remains auditable. Recovery is bounded and resumable,
+late generations fail closed, no database rewrite is needed, and rollback preserves events, candidates,
+and evidence. Test-first recovery, mismatch, immutability, replay, and CLI gates are mandatory before
+acceptance. No constitution exception is requested.
+
 ## Research and Design Artifacts
 
 - [Research](research.md): sources, versions, licenses, decisions, data boundaries, and failures.
@@ -112,6 +135,7 @@ T020 tests below. No executor self-approval or final SC-004 evidence-bundle clai
 - [Contracts](contracts/): JSON Schema 2020-12, OpenAPI 3.1, and CLI manifests.
 - [ADR-001](decisions/ADR-001.md): Rust ownership and adapter boundaries.
 - [ADR-002](decisions/ADR-002.md): T020 execution-only CLI, provider contracts, and composition boundary.
+- [ADR-003](decisions/ADR-003.md): T030 recovery, evaluator composition, and immutable evidence.
 - [Quickstart](quickstart.md): clean-checkout T000 bootstrap and validation.
 
 ## Project Structure
@@ -145,17 +169,18 @@ specs/001-mvp/
 crates/
   domain/             # T010 entities, graph rules, transitions, errors, and event hashing
   storage/            # T010 SQLite transactions, idempotency, projections, and replay
-  coordinator/        # T001 boundary; scheduling and recovery in later tasks
+  coordinator/        # T030 durable recovery, operator control, and final gate composition
   runner/             # T020 durable local orchestration and trajectory capture
   worktree/           # T020 canonical Git worktree lifecycle and guarded writes
-  providers/          # T020 deterministic and bounded process provider adapters
+  providers/          # T020 adapters plus T030 reusable bounded command lifetime
   harnesses/          # T020 structured planner, worker, and reviewer roles
-  evaluator/          # T001 boundary; verification in T030/T040
+  evaluator/          # T030 independent fixture checks, immutable evidence, and replay
   skills/             # T001 boundary; registry and promotion in T040
   api/                # T001 library boundary
   cli/                # T001 binary boundary; operator commands in later tasks
 migrations/0001_initial.sql # canonical T010 event/projection/idempotency schema
 crates/storage/src/initial_migration.sql # package-local copy checked byte-for-byte by Python regression
+verification-packs/fixture-checks.json # canonical T030 pack manifest; packaged copy is sync-tested
 Cargo.toml              # workspace members, edition 2024, resolver 3, and Rust 1.101.0 MSRV
 Cargo.lock              # workspace-only lock file; no third-party Rust dependencies
 rust-toolchain.toml     # stable Rust 1.101.0 with rustfmt and clippy
@@ -193,7 +218,12 @@ second prose dependency list.
    Finalize trajectories only after the worker commit supplies immutable candidate identity. Stop in
    `verifying`; implement T030.1 recovery and T030.2 final verification/evidence afterward in dependency
    order.
-9. Implement T040 skill optimization and promotion only after execution evidence is available.
+9. Implement T030 test-first: validate ADR-003/evidence/pack artifacts; reproduce storage's missing
+   current-generation and lease-cleanup guards; test killed-worker restart, bounded requeue, late-result
+   audit, and pause/resume/cancel before coordinator implementation. Then test candidate mismatch, failed
+   check/review blocking, evidence immutability, prepared-file recovery, and full hash replay before the
+   evaluator/final gate. Compose `sintera run` only after both library paths pass; preserve `execute`.
+10. Implement T040 skill optimization and promotion only after execution evidence is available.
 
 ## Compatibility and Migration
 
@@ -243,6 +273,14 @@ fails before candidate acceptance. Rollback preserves SQLite events, Git candida
 artifact hashes; remove the new execution code and additive contracts together, and clean local worktrees
 only after retaining required audit artifacts. No published artifact is modified.
 
+T030 adds one evidence schema, one built-in pack manifest, recovery/audit/terminal event types, and the
+already-contracted `run` implementation. Existing `execute`, run/task/lease/event/trajectory/provider JSON
+versions and migration version 1 remain compatible. The new `starting -> stale` edge applies only to
+expired recovery. Existing completed executions can be finalized from their durable store and artifacts;
+a prepared evidence file is never overwritten during retry. Rollback retains a compatible reader for new
+events and preserves all evidence/candidate objects rather than deleting them. Reverting code alone does
+not make old binaries authoritative for new terminal events.
+
 ## Test Strategy
 
 | FR/SC | Test level | Fixture or command | Expected result |
@@ -251,10 +289,10 @@ only after retaining required audit artifacts. No published artifact is modified
 | FR-002 / SC-002 | Unit and negative contract | Remove or corrupt copies of required artifacts and schemas | Every case fails and names the affected path |
 | FR-003 / SC-003 | Static traceability | Compare spec IDs with architecture, tasks, and verification matrix | No missing, duplicate, or unknown IDs |
 | FR-004 / FR-020 | Architecture and compile smoke | Validate manifest imports; `cargo check --workspace --locked`; `cargo test --workspace --locked` | Eight declared crates compile on Rust 1.101.0; eight smoke tests pass; no undeclared adapter ownership |
-| FR-005–FR-010 / SC-004–SC-005 | Later Rust integration and recovery | Deterministic provider, killed worker, restart, pause/cancel | One valid run; bounded recovery; no stale mutation |
-| FR-005–FR-008, FR-014–FR-015 / SC-004, SC-009 (T020 execution scope) | Contract, unit, security, and end-to-end fixture | Invalid provider versions/payloads, path and symlink escapes, output limits, process-tree timeout, heartbeat/lease replay, credential canary, and `sintera execute ... --wait` | Three structured roles complete; candidate is pinned; generated trajectories validate against trajectory.v1 and contain no canary; run remains `verifying`; final evidence and recovery remain pending |
+| FR-005–FR-010 / SC-004–SC-005 | T030 Rust integration, recovery, and security | Kill a real fixture child before/after heartbeat, expire its durable lease, reopen SQLite, retire/requeue/reclaim, submit old and current generations, exhaust budgets, pause/resume, and cancel with a process terminator | Every killed worker is retired; no dangling lease or stale mutation; attempts never exceed budget; pause blocks claims; cancellation reaps children and releases leases |
+| FR-005–FR-008, FR-014–FR-015 / SC-004, SC-009 (T020 execution scope) | Contract, unit, security, and end-to-end fixture | Invalid provider versions/payloads, path and symlink escapes, output limits, process-tree timeout, heartbeat/lease replay, credential canary, and `sintera execute ... --wait` | Three structured roles complete; candidate is pinned; generated trajectories validate against trajectory.v1 and contain no canary; run remains `verifying` at the T020 boundary; T030 adds final evidence and recovery |
 | FR-005, FR-006, FR-008, FR-016 / SC-004–SC-005 (T010 foundation only) | Domain, transaction, migration, and restart replay | Exhaustive allowed/forbidden transition tables, duplicate/unknown/cyclic graphs, claim/retry budgets, stale session and lease rules, atomic rollback, repeated event/request IDs, file reopen, sequence gap and hash mutation | All valid edges pass; every invalid edge returns its stable code; graph admission is deterministic; duplicate submissions do not mutate state; replay equals projections or stops on corruption; end-to-end SC-004/SC-005 remain pending |
-| FR-011–FR-015 / SC-006–SC-007, SC-009 | Later contract, security, and evidence | Revision mismatch, hash replay, and credential canaries | Stale evidence rejected; hashes replay; no canary persists |
+| FR-011–FR-015 / SC-006–SC-007, SC-009 | T030 contract, security, evidence, and CLI | Candidate mismatch in every record, stale result reuse, rejected review, failed check, pack/source hash drift, bounded Git timeout, artifact/evidence mutation, prepared-file restart, full event/hash replay, canary scan, and `sintera run` | Every mismatched revision fails; only passed checks plus approved distinct review complete; all declared hashes and terminal decision replay; failed verification returns nonzero and persists failure evidence; no canary persists |
 | FR-016–FR-019 / SC-008 | Later adapter and evaluation | Improving, regressed, malformed, timeout, and rollback fixtures | Only a passing candidate promotes; rollback restores hash |
 | FR-020 / SC-002 | Pull request and negative workflow | Static YAML/actionlint checks; all aggregate result combinations; actual PR Rust/SDD jobs; `main` ruleset inspection | All required commands run with locks/caches; any non-success dependency fails the aggregate; the required context is enforced and remote checks are green |
 | FR-020–FR-021 / SC-010 | Release unit, static workflow, and live rehearsal | Invalid tags/changelog, deterministic archive fixtures, actionlint, two local builds, successful and `.gate-failure` test-tag runs, crates dry-run, absent rehearsal releases | Both builds produce identical raw/archive SHA-256; every failed required check or injected gate prevents publication; rehearsal receives no registry credential and creates no release |
@@ -290,6 +328,13 @@ or network service. Provider process tests spawn a committed fixture helper and 
 termination. Rollback follows ADR-002 and never discards durable events or candidate objects merely to
 make a revert clean. Final independent verification and production providers are not activated.
 
+T030 rolls out through an ordinary pull request from current `main` after T020 is merged. Recovery tests
+use new temporary file databases, real short-lived fixture children, explicit expiration timestamps,
+close/reopen, and repeated recovery at each step. Verification tests execute the actual CLI and fixed Git
+pack against temporary candidates and independently validate evidence with Python JSON Schema. No service,
+production credential, external evaluator, registry, or deployment is activated. Rollback follows ADR-003
+and preserves all new audit events and evidence even if older runtime code is restored.
+
 ## Open Risks
 
 | Risk | Impact | Mitigation or explicit deferral |
@@ -311,8 +356,13 @@ make a revert clean. Final independent verification and production providers are
 | Bundled SQLite and new dependencies expand the supply chain | Unreviewed code or lock drift enters the runtime | Pin direct versions, review licenses/MSRVs, commit complete Cargo.lock checksums, run locked CI and clean-export checks |
 | Provider child or descendants survive timeout | Untrusted work continues after task failure | Start a distinct process group, signal the group, reap the leader, join bounded readers, and test an ignoring descendant |
 | Provider output escapes the worktree or leaks a credential | Candidate or persisted artifacts violate isolation | Declarative writes only, canonical/no-follow path checks, sanitized process environment, redaction before persistence, canary scans across artifacts/logs |
-| Execution-only CLI is mistaken for verified delivery | A candidate is accepted without T030.2 gates | Separate `execute` command, `verifying` terminal output, ADR-002, and explicit pending evidence/recovery statements |
+| Execution-only CLI is mistaken for verified delivery | A candidate is accepted without T030.2 gates | Separate `execute` command, `verifying` output, ADR-002, and required `run` verification/evidence path |
 | Wall-clock timestamps make fixture artifacts differ between runs | Hash comparisons become unstable | Use deterministic fixture content and test hashing independently of wall-clock execution timestamps; do not claim identical trajectory hashes across distinct run identities |
+| Recovery crashes between durable steps | A stale session or retry-wait task remains after restart | Stable request IDs plus explicit reconciliation for each persisted intermediate state; test restart at every step |
+| Wall-clock expiry or repeated late output causes retry storms | Healthy work is retired or audit storage grows without bound | Recover only expired/stale generations, bound retries, keep monotonic deadlines for processes, and use stable late-result request IDs |
+| Evidence file and terminal event cannot share one filesystem/SQLite transaction | Crash leaves an incomplete acceptance package | Treat file alone as unprepared; validate/reuse identical content on retry; terminal event embeds the bundle and replay requires both |
+| Owner mutates read-only evidence or referenced artifacts | Stored evidence no longer proves the terminal decision | Do not claim OS immutability against the owner; fail replay on content, candidate, event, or artifact hash disagreement |
+| Packaged evaluator manifest drifts from review source or built-in code | Released binaries execute an unpinned check | Sync-test both manifests and hash manifest plus implementation source; run clean-export packaging and actual evidence replay |
 
 ## Evidence Requirements
 
@@ -336,6 +386,16 @@ trajectory, credential-canary scans, strict full-workspace/Python/SDD gates, cle
 and final PR checks. It may claim the T020 execution/trajectory portion of SC-004 and the T020 canary
 portion of SC-009 only after those checks execute; final evidence bundles, recovery, and optimizer-input
 coverage remain explicitly pending in T030/T040.
+
+T030 evidence must separately record expected pre-implementation failures, actual killed-child/restart
+recovery before and after heartbeat, every retry budget and late-generation result, pause/resume/cancel,
+snapshot/replay equality, and storage's rejection of unguarded claims/results. Verification evidence must
+cover candidate mismatches, independent rejected review, failed checks, pack/source hash validation,
+process bounds, immutable mutation attempts, prepared-file reconciliation, actual `sintera run` output,
+Python `evidence-bundle.v1` validation, all artifact/event hashes, and repeated terminal decision replay.
+Record full locked Rust/Python/SDD/format/Clippy/build gates, clean-export packaging and runtime checks,
+and final PR CI. SC-005, SC-006, and SC-007 can pass only after those results execute; SkillOpt promotion
+and an independent final MVP verdict remain outside this task.
 
 ## Complexity Tracking
 

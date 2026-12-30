@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -13,6 +14,205 @@ use crate::{Provider, ProviderRequest, ProviderResponse};
 
 const DEFAULT_STDOUT_LIMIT: usize = 1024 * 1024;
 const DEFAULT_STDERR_LIMIT: usize = 64 * 1024;
+const MAX_STDIN: usize = 1024 * 1024;
+
+/// Trusted, fixed-command process boundary shared by providers and evaluator packs.
+#[derive(Debug, Clone)]
+pub struct BoundedCommand {
+    program: PathBuf,
+    arguments: Vec<String>,
+    current_dir: PathBuf,
+    environment: BTreeMap<String, String>,
+    stdin: Vec<u8>,
+    timeout: Duration,
+    stdout_limit: usize,
+    stderr_limit: usize,
+}
+
+#[derive(Debug)]
+pub struct BoundedCommandOutput {
+    pub status: ExitStatus,
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+}
+
+impl BoundedCommand {
+    pub fn new(
+        program: impl AsRef<Path>,
+        arguments: Vec<String>,
+        current_dir: impl AsRef<Path>,
+    ) -> DomainResult<Self> {
+        let program = program.as_ref().canonicalize().map_err(|_| {
+            DomainError::new(
+                ErrorCode::NotFound,
+                "command executable cannot be canonicalized",
+            )
+        })?;
+        if !program.is_file() {
+            return Err(DomainError::validation("command executable must be a file"));
+        }
+        let current_dir = current_dir.as_ref().canonicalize().map_err(|_| {
+            DomainError::new(
+                ErrorCode::NotFound,
+                "command working directory cannot be canonicalized",
+            )
+        })?;
+        if !current_dir.is_dir() {
+            return Err(DomainError::validation(
+                "command working directory must be a directory",
+            ));
+        }
+        Ok(Self {
+            program,
+            arguments,
+            current_dir,
+            environment: BTreeMap::new(),
+            stdin: Vec::new(),
+            timeout: Duration::from_secs(30),
+            stdout_limit: DEFAULT_STDOUT_LIMIT,
+            stderr_limit: DEFAULT_STDERR_LIMIT,
+        })
+    }
+
+    pub fn with_environment(mut self, environment: BTreeMap<String, String>) -> Self {
+        self.environment = environment;
+        self
+    }
+
+    pub fn with_stdin(mut self, stdin: Vec<u8>) -> Self {
+        self.stdin = stdin;
+        self
+    }
+
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
+    }
+
+    pub fn with_output_limits(mut self, stdout_limit: usize, stderr_limit: usize) -> Self {
+        self.stdout_limit = stdout_limit;
+        self.stderr_limit = stderr_limit;
+        self
+    }
+
+    pub fn execute(&self) -> DomainResult<BoundedCommandOutput> {
+        if self.stdin.len() > MAX_STDIN {
+            return Err(DomainError::validation(
+                "command stdin exceeds its 1 MiB limit",
+            ));
+        }
+        let mut command = Command::new(&self.program);
+        command
+            .args(&self.arguments)
+            .current_dir(&self.current_dir)
+            .env_clear()
+            .envs(&self.environment)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        #[cfg(unix)]
+        command.process_group(0);
+
+        let child = command.spawn().map_err(|_| {
+            DomainError::new(
+                ErrorCode::ExecutionFailed,
+                "command process could not be spawned",
+            )
+        })?;
+        let mut guard = ChildGuard::new(child);
+        let mut stdin = guard.child.stdin.take().ok_or_else(|| {
+            DomainError::new(ErrorCode::ExecutionFailed, "command stdin is unavailable")
+        })?;
+        let mut stdout = guard.child.stdout.take().ok_or_else(|| {
+            DomainError::new(ErrorCode::ExecutionFailed, "command stdout is unavailable")
+        })?;
+        let mut stderr = guard.child.stderr.take().ok_or_else(|| {
+            DomainError::new(ErrorCode::ExecutionFailed, "command stderr is unavailable")
+        })?;
+        let input = self.stdin.clone();
+        let stdin_handle = thread::spawn(move || stdin.write_all(&input));
+        let stdout_limit = self.stdout_limit;
+        let stdout_handle = thread::spawn(move || read_bounded(&mut stdout, stdout_limit));
+        let stderr_limit = self.stderr_limit;
+        let stderr_handle = thread::spawn(move || read_bounded(&mut stderr, stderr_limit));
+
+        let deadline = Instant::now()
+            .checked_add(self.timeout)
+            .unwrap_or_else(Instant::now);
+        let mut timed_out = false;
+        let mut status: Option<ExitStatus> = None;
+        let mut supervision_failed = false;
+        loop {
+            match guard.child.try_wait() {
+                Ok(Some(exit)) => {
+                    status = Some(exit);
+                    if guard.terminate_descendants().is_err() {
+                        supervision_failed = true;
+                    }
+                    break;
+                }
+                Ok(None) => {}
+                Err(_) => {
+                    supervision_failed = true;
+                    guard.terminate();
+                    break;
+                }
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                timed_out = true;
+                guard.terminate();
+                break;
+            }
+            thread::sleep(Duration::from_millis(5).min(deadline.saturating_duration_since(now)));
+        }
+
+        match guard.child.wait() {
+            Ok(waited) => {
+                status.get_or_insert(waited);
+                guard.armed = false;
+            }
+            Err(_) => supervision_failed = true,
+        }
+        let stdin_result = stdin_handle.join();
+        let stdout_result = stdout_handle.join();
+        let stderr_result = stderr_handle.join();
+
+        if timed_out {
+            return Err(DomainError::new(
+                ErrorCode::ProcessTimeout,
+                "command exceeded its monotonic deadline; its process group was terminated",
+            ));
+        }
+        if supervision_failed
+            || stdin_result.is_err()
+            || !stdin_result.unwrap().is_ok()
+            || stdout_result.is_err()
+            || stderr_result.is_err()
+        {
+            return Err(DomainError::new(
+                ErrorCode::ExecutionFailed,
+                "command process I/O or supervision failed",
+            ));
+        }
+        let stdout = stdout_result.unwrap().map_err(|_| {
+            DomainError::new(ErrorCode::ExecutionFailed, "command stdout reader failed")
+        })?;
+        let stderr = stderr_result.unwrap().map_err(|_| {
+            DomainError::new(ErrorCode::ExecutionFailed, "command stderr reader failed")
+        })?;
+        if stdout.exceeded || stderr.exceeded {
+            return Err(DomainError::validation(
+                "command exceeded its bounded stdout or stderr limit",
+            ));
+        }
+        Ok(BoundedCommandOutput {
+            status: status.expect("supervised command returned a status"),
+            stdout: stdout.bytes,
+            stderr: stderr.bytes,
+        })
+    }
+}
 
 #[derive(Debug)]
 pub struct ProcessProvider {
@@ -75,127 +275,18 @@ impl ProcessProvider {
         worktree: &Path,
     ) -> DomainResult<ProviderResponse> {
         request.validate()?;
-        let worktree = worktree.canonicalize().map_err(|_| {
-            DomainError::new(
-                ErrorCode::NotFound,
-                "provider worktree cannot be canonicalized",
-            )
-        })?;
-        if !worktree.is_dir() {
-            return Err(DomainError::validation(
-                "provider worktree must be a directory",
-            ));
-        }
-        let request_json = request.to_json()?;
-        let mut command = Command::new(&self.program);
-        command
-            .current_dir(worktree)
-            .env_clear()
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        #[cfg(unix)]
-        command.process_group(0);
-
-        let child = command.spawn().map_err(|_| {
-            DomainError::new(
-                ErrorCode::ExecutionFailed,
-                "provider process could not be spawned",
-            )
-        })?;
-        let mut guard = ChildGuard::new(child);
-        let mut stdin = guard.child.stdin.take().ok_or_else(|| {
-            DomainError::new(ErrorCode::ExecutionFailed, "provider stdin is unavailable")
-        })?;
-        let mut stdout = guard.child.stdout.take().ok_or_else(|| {
-            DomainError::new(ErrorCode::ExecutionFailed, "provider stdout is unavailable")
-        })?;
-        let mut stderr = guard.child.stderr.take().ok_or_else(|| {
-            DomainError::new(ErrorCode::ExecutionFailed, "provider stderr is unavailable")
-        })?;
-        let stdin_handle = thread::spawn(move || stdin.write_all(request_json.as_bytes()));
-        let stdout_limit = self.stdout_limit;
-        let stdout_handle = thread::spawn(move || read_bounded(&mut stdout, stdout_limit));
-        let stderr_limit = self.stderr_limit;
-        let stderr_handle = thread::spawn(move || read_bounded(&mut stderr, stderr_limit));
-
-        let deadline = Instant::now()
-            .checked_add(self.timeout)
-            .unwrap_or_else(Instant::now);
-        let mut timed_out = false;
-        let mut status: Option<ExitStatus> = None;
-        let mut supervision_failed = false;
-        loop {
-            match guard.child.try_wait() {
-                Ok(Some(exit)) => {
-                    status = Some(exit);
-                    if guard.terminate_descendants().is_err() {
-                        supervision_failed = true;
-                    }
-                    break;
-                }
-                Ok(None) => {}
-                Err(_) => {
-                    supervision_failed = true;
-                    guard.terminate();
-                    break;
-                }
-            }
-            let now = Instant::now();
-            if now >= deadline {
-                timed_out = true;
-                guard.terminate();
-                break;
-            }
-            thread::sleep(Duration::from_millis(5).min(deadline.saturating_duration_since(now)));
-        }
-
-        match guard.child.wait() {
-            Ok(waited) => {
-                status.get_or_insert(waited);
-                guard.armed = false;
-            }
-            Err(_) => supervision_failed = true,
-        }
-        let stdin_result = stdin_handle.join();
-        let stdout_result = stdout_handle.join();
-        let stderr_result = stderr_handle.join();
-
-        if timed_out {
-            return Err(DomainError::new(
-                ErrorCode::ProcessTimeout,
-                "provider process exceeded its monotonic deadline; its process group was terminated",
-            ));
-        }
-        if supervision_failed
-            || stdin_result.is_err()
-            || !stdin_result.unwrap().is_ok()
-            || stdout_result.is_err()
-            || stderr_result.is_err()
-        {
-            return Err(DomainError::new(
-                ErrorCode::ExecutionFailed,
-                "provider process I/O or supervision failed",
-            ));
-        }
-        let stdout = stdout_result.unwrap().map_err(|_| {
-            DomainError::new(ErrorCode::ExecutionFailed, "provider stdout reader failed")
-        })?;
-        let stderr = stderr_result.unwrap().map_err(|_| {
-            DomainError::new(ErrorCode::ExecutionFailed, "provider stderr reader failed")
-        })?;
-        if stdout.exceeded || stderr.exceeded {
-            return Err(DomainError::validation(
-                "provider process exceeded its bounded stdout or stderr limit",
-            ));
-        }
-        if !status.is_some_and(|status| status.success()) {
+        let output = BoundedCommand::new(&self.program, Vec::new(), worktree)?
+            .with_stdin(request.to_json()?.into_bytes())
+            .with_timeout(self.timeout)
+            .with_output_limits(self.stdout_limit, self.stderr_limit)
+            .execute()?;
+        if !output.status.success() {
             return Err(DomainError::new(
                 ErrorCode::ExecutionFailed,
                 "provider process exited unsuccessfully; raw stderr was discarded",
             ));
         }
-        let stdout = String::from_utf8(stdout.bytes)
+        let stdout = String::from_utf8(output.stdout)
             .map_err(|_| DomainError::validation("provider stdout is not UTF-8 JSON"))?;
         ProviderResponse::from_json(&stdout)
     }
@@ -236,7 +327,7 @@ impl ChildGuard {
             return Ok(());
         }
         let pid = i32::try_from(self.child.id()).map_err(|_| {
-            DomainError::new(ErrorCode::ExecutionFailed, "provider pid is unsupported")
+            DomainError::new(ErrorCode::ExecutionFailed, "command pid is unsupported")
         })?;
         // SAFETY: process_group(0) made the child the leader of its distinct process group.
         let result = unsafe { libc::kill(-pid, libc::SIGKILL) };
@@ -245,7 +336,7 @@ impl ChildGuard {
         } else {
             Err(DomainError::new(
                 ErrorCode::ExecutionFailed,
-                "provider descendants could not be terminated safely",
+                "command descendants could not be terminated safely",
             ))
         }
     }

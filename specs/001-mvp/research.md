@@ -1,7 +1,7 @@
 # Research: Sintera MVP Foundation
 
-**Date**: 2026-12-27; T020 execution decisions added 2026-12-29
-**Scope**: T000 bootstrap, the contracts needed to review the MVP before runtime implementation, the T001 Rust toolchain, T002 pull request gates, T003 reproducible release delivery, T010 durable state, and T020 local execution
+**Date**: 2026-12-27; T020 execution decisions added 2026-12-29; T030 recovery/evidence decisions added 2026-12-30
+**Scope**: T000 bootstrap, the contracts needed to review the MVP before runtime implementation, the T001 Rust toolchain, T002 pull request gates, T003 reproducible release delivery, T010 durable state, T020 local execution, and T030 recovery/verification
 
 ## Source inventory
 
@@ -197,6 +197,39 @@ versions and hashes are locked in `uv.lock`; no source from these projects is co
   network providers, freehand execution, final evidence bundles, recovery orchestration, and operator
   pause/cancel remain later work and cannot be inferred from this fixture.
 
+### D12. Use resumable generation recovery and event-anchored evidence for T030
+
+- **Decision**: Implement stale recovery in `coordinator` over the existing SQLite projections and event
+  log. Persist stale marking, retirement/release/retry, and ready requeue as separate idempotent steps so
+  a restart can continue each one. Keep attempt increments on claims, retire before requeue, and reject
+  late results by task/session/lease generation and expiration. Add a direct `starting -> stale` recovery
+  edge for a persisted lease that expires before activation. Pause gates claims, resume reconciles
+  retry-wait tasks, and cancellation uses a caller-supplied terminator before reporting no active lease.
+- **Storage integrity**: Strengthen migration-version-1 projection validation without changing its schema:
+  initial claims require active matching session/lease identities and no unreleased earlier task lease;
+  successful task completion requires the current active generation and same-event session completion and
+  lease release. Expose verified raw run events for audit/evidence replay. Recovery events carry stable
+  request IDs and no raw provider output.
+- **Verification**: Add `coordinator -> evaluator` and `evaluator -> providers`. Refactor the existing
+  T020 process-group implementation into a generic bounded command primitive with explicit environment,
+  no shell, canonical working directory, bounded I/O, monotonic timeout, descendant termination, and
+  reaping. The built-in `fixture-checks` pack uses only fixed local Git inspection commands. Its root
+  manifest is the review source and a byte-identical package-local copy is embedded for released crates;
+  a sync test prevents drift. The pack hash covers canonical manifest content excluding `content_hash`,
+  a separator, and the built-in check implementation source.
+- **Evidence**: Add `evidence-bundle.v1`. Independently parse and hash every trajectory and referenced
+  artifact, extract exactly one review from the completed reviewer session, and pin every check/review to
+  the run candidate. Write `evidence.json` once with read-only permissions and embed the identical bundle
+  in the terminal event. A crash between those operations is reconciled by validating and reusing only an
+  equivalent prepared bundle. Replay requires the terminal event and file, verifies the event chain and
+  all content hashes, and derives the same completed/failed decision from checks and review.
+- **Compatibility and consequence**: No new third-party Rust package is introduced. Reuse exact locked
+  serde, serde_json, time, sha2, rusqlite, libc, and the existing Git executable. Existing provider,
+  trajectory, run, CLI v1, and migration-version-1 contracts remain unchanged. `execute` keeps its T020
+  behavior; the already-declared `run` command gains its promised terminal semantics. Arbitrary external
+  evaluator pack loading, production network providers, distributed recovery, and SkillOpt promotion are
+  not introduced. ADR-003 records the architecture, additive contract, recovery edge, and rollback rules.
+
 ## Data boundary changes
 
 T000 adds documentation and validation only; it creates no runtime database and stores no user
@@ -224,6 +257,13 @@ Canonical trajectories and redacted patch files carry no environment dump, provi
 provider response. Worktrees live under `.sintera/worktrees/<run-id>`. Provider process stdin contains
 only the versioned request, and its environment is empty. Candidate commits and refs remain Git data;
 rolling back code never deletes the event log or rewrites a recorded trajectory hash.
+
+T030 adds recovery/late-rejection/terminal events and one `evidence.json` filesystem artifact to those
+same boundaries. Evidence contains candidate-pinned decisions, hashes, timestamps, and recovery event
+references, not raw provider responses, evaluator stderr, environment dumps, or credentials. Fixed Git
+check commands receive an explicit non-secret environment and bounded input/output. The event-embedded
+bundle and filesystem file remain separate copies for tamper-evident replay; neither may be rewritten to
+make a changed candidate or decision appear valid.
 
 ## Expected failure modes and measurements
 

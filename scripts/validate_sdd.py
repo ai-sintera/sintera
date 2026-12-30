@@ -31,6 +31,7 @@ JSON_CONTRACTS = (
     "skillopt-input.v1.json",
     "skillopt-output.v1.json",
     "evaluator-pack.v1.json",
+    "evidence-bundle.v1.json",
 )
 OTHER_CONTRACTS = ("http.yaml", "cli.yaml")
 REQUIRED_CONTRACTS = JSON_CONTRACTS + OTHER_CONTRACTS
@@ -84,6 +85,7 @@ REQUIRED_FILES = frozenset(
         f"{FEATURE_ROOT}/checklists/evaluation.md",
         f"{FEATURE_ROOT}/decisions/ADR-001.md",
         f"{FEATURE_ROOT}/decisions/ADR-002.md",
+        f"{FEATURE_ROOT}/decisions/ADR-003.md",
     )
 )
 REQUIRED_FILES |= {CONTRACT_ROOT / name for name in REQUIRED_CONTRACTS}

@@ -17,6 +17,7 @@ schemas, not merely sample payloads. `http.yaml` is OpenAPI 3.1 and `cli.yaml` i
 | `skillopt-input.v1.json` | Skills coordinator | Version-pinned SkillOpt process |
 | `skillopt-output.v1.json` | SkillOpt process | Skills coordinator and independent evaluator |
 | `evaluator-pack.v1.json` | Evaluator pack author | Independent evaluator |
+| `evidence-bundle.v1.json` | Independent evaluator and coordinator | Evidence replay, CLI, and audit export |
 | `http.yaml` | Local API | CLI and local operator tooling |
 | `cli.yaml` | CLI | Operator and local automation |
 

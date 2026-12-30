@@ -17,6 +17,15 @@ pub struct TaskGraph {
 
 impl TaskGraph {
     pub fn new(tasks: Vec<Task>) -> DomainResult<Self> {
+        Self::build(tasks, true)
+    }
+
+    /// Rehydrate an already admitted graph without resetting durable states or attempts.
+    pub fn restore(tasks: Vec<Task>) -> DomainResult<Self> {
+        Self::build(tasks, false)
+    }
+
+    fn build(tasks: Vec<Task>, admission: bool) -> DomainResult<Self> {
         if tasks.is_empty() {
             return Err(DomainError::validation(
                 "a Run must contain an explicit nonempty task graph",
@@ -32,7 +41,7 @@ impl TaskGraph {
                     "every Task in a graph must belong to the same Run",
                 ));
             }
-            if task.state != TaskState::Pending || task.attempt != 0 {
+            if admission && (task.state != TaskState::Pending || task.attempt != 0) {
                 return Err(DomainError::validation(
                     "graph admission requires pending tasks with attempt zero",
                 ));
@@ -98,17 +107,27 @@ impl TaskGraph {
             ));
         }
 
-        for task in by_id.values_mut() {
-            if task.depends_on.is_empty() {
-                task.transition_to(TaskState::Ready)?;
-            }
-        }
-
-        Ok(Self {
+        let mut graph = Self {
             tasks: by_id,
             by_key,
             admission_order,
-        })
+        };
+        if admission {
+            for task in graph.tasks.values_mut() {
+                if task.depends_on.is_empty() {
+                    task.transition_to(TaskState::Ready)?;
+                }
+            }
+        }
+
+        Ok(graph)
+    }
+
+    pub fn tasks(&self) -> Vec<Task> {
+        self.by_key
+            .values()
+            .map(|id| self.tasks.get(id).expect("graph ID was validated").clone())
+            .collect()
     }
 
     pub fn admission_order(&self) -> Vec<String> {

@@ -49,11 +49,21 @@
 - [x] Reviewer harness data cannot transition the execution-only run to `completed`; final verification
   remains assigned to T030.2.
 
-## Later runtime security gates
+## T030 recovery and independent verification
 
-- [ ] Canonical worktree, traversal, and symlink escape tests pass.
-- [ ] Command, environment, and network policy tests pass with default network deny.
-- [ ] Process timeout and termination tests cover providers, evaluators, and optimizers.
-- [ ] Credential canaries are absent from trajectories, logs, evidence, and optimizer input.
-- [ ] External adapters cannot access Rust storage or arbitrary repository paths.
-- [ ] Review, promotion, and rollback decisions are independently auditable.
+- [x] Canonical worktree, traversal, and symlink escape tests pass for execution and evidence artifacts.
+- [x] Provider/evaluator commands use fixed executables, no shell, explicit environments, bounded I/O, and
+  no network-dependent fixture.
+- [x] Provider and shared evaluator command timeout/termination tests pass, including process groups and
+  descendant cleanup.
+- [x] Credential canaries are absent from trajectories, logs, evidence, candidates, and SQLite state.
+- [x] External provider processes and fixed Git checks cannot access Rust storage or arbitrary repository
+  paths; only the declared trusted Rust coordinator/evaluator boundary owns durable state.
+- [x] Candidate acceptance requires independently auditable checks/review and event-anchored evidence.
+
+## Intentionally pending T040/T900 security gates
+
+- [ ] Optimizer process timeout and termination tests pass.
+- [ ] Credential canaries are absent from optimizer input.
+- [ ] SkillOpt external adapters cannot access Rust storage or arbitrary repository paths.
+- [ ] Skill promotion and rollback decisions are independently auditable.
