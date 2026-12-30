@@ -590,7 +590,14 @@ orchestration, final independent verification/evidence, and benchmark evidence r
 
 ### Remote pull request checks
 
-Pending branch publication and pull request CI. No remote success is inferred from local results.
+- **Implementation PR**: [#26](https://github.com/ai-sintera/sintera/pull/26), commit
+  `246e10e081344553d6d36ea150309ada78b9e612`, [run
+  52795589970](https://github.com/ai-sintera/sintera/actions/runs/52795589970).
+- **Result**: Passed 4/4 checks: `Rust quality and tests`, `SDD contracts and architecture`,
+  `Workspace test results`, and `Required PR checks`. The Rust job executed both runtime contract oracles
+  successfully. GitHub reported `mergeStateStatus: CLEAN`, and the live `main` ruleset still requires
+  `Required PR checks`. Merge was not performed. This evidence-only follow-up is subject to the same
+  required workflow; its final run is reported at the PR rather than presumed from this earlier commit.
 
 ## Defects found and corrected during verification
 
@@ -674,8 +681,9 @@ Pending branch publication and pull request CI. No remote success is inferred fr
 
 ## Reviewer decision
 
-- **Verdict**: T000, T001, T002, T003, T010, T020, and the scoped T030 local acceptance checks passed.
-  T030 branch publication, clean-export verification, and required remote CI remain explicit gates. No
-  independent final verdict has been issued; T040/T900 remain pending and the MVP remains active.
+- **Verdict**: T000, T001, T002, T003, T010, T020, and scoped T030 acceptance checks passed locally, in
+  clean export, and on PR #26's implementation run (4/4 checks). The evidence-only update uses the same
+  required workflow. No independent final verdict has been issued; T040/T900 remain pending and the MVP
+  remains active.
 - **Reviewer**: Implementing agent, self-check only
 - **Timestamp**: 2026-12-30 (UTC)

@@ -3,7 +3,7 @@
 **Feature**: `001-mvp`
 **Input**: `spec.md`, `research.md`, `data-model.md`, `architecture.yaml`, `contracts/`, `plan.md`
 **Source of process**: `docs/sdd.md`
-**Status**: Active; T030.0–T030.2 and T915–T921 are implemented and locally verified; T030.3 clean-export and remote CI remain
+**Status**: T030 and T915–T921 complete; issue #10 acceptance and PR #26 implementation CI passed; T040 is next, T900 remains pending
 
 Every task has stable FR/SC references, exact write territory, dependencies, tests, acceptance, and an
 owner role. `[P]` marks disjoint work that can run in parallel after its dependencies complete.
@@ -425,7 +425,7 @@ provider produces a candidate, canonical trajectory, independent checks/review, 
     remains in `verifying`
   - **Owner**: Implementer
   - **Evidence**: Passed locally; see `evidence.md` T030 verification, prepared-file recovery, immutability,
-    Python schema/event/hash replay, and CLI results. Remote CI remains T030.3
+    Python schema/event/hash replay, and CLI results. Remote CI passed; see T030.3
 
 **Checkpoint**: US1 has executed local SC-004, SC-006, and SC-007 evidence. T030.2 and T030.1 together
 preserve the original T030 scope; final clean-export and required remote checks remain T030.3.
@@ -452,12 +452,12 @@ bounded requeue with no dangling active lease or stale candidate mutation.
     leases, and no recovered or cancelled task retains an active dangling lease
   - **Owner**: Implementer
   - **Evidence**: Passed locally; see `evidence.md` T030 real killed-child restart, bounded recovery,
-    late-generation, pause/resume/cancel, storage guard, and replay results. Remote CI remains T030.3
+    late-generation, pause/resume/cancel, storage guard, and replay results. Remote CI passed; see T030.3
 
 **Checkpoint**: SC-005 recovery evidence passes locally. T040 depends on both T030.1 and T030.2 and remains
 pending; no future checklist item is marked complete by T030.
 
-- [ ] T030.3 Verify T030 and record executed evidence
+- [x] T030.3 Verify T030 and record executed evidence
   - **FR**: FR-008, FR-009, FR-010, FR-011, FR-012, FR-013, FR-015, FR-020
   - **SC**: SC-004, SC-005, SC-006, SC-007, SC-009
   - **Input**: T030.1 and T030.2 implementations and every issue #10 acceptance criterion
@@ -472,7 +472,9 @@ pending; no future checklist item is marked complete by T030.
     no unrun gate, arbitrary evaluator capability, SkillOpt completion, or independent final MVP verdict
     is claimed
   - **Owner**: Verifier
-  - **Evidence**: Pending
+  - **Evidence**: Passed; see `evidence.md` T030 local, clean-export, scoped Converge/review, and PR #26
+    implementation run 52795589970 with all four required checks green. The evidence-only commit is
+    validated by the same required workflow at the PR
 
 ## Phase 5: User Story 3 — Validate and promote a skill candidate (P3)
 

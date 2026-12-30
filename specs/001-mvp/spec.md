@@ -2,7 +2,7 @@
 
 **Feature Branch**: `feat/t030-recovery-verification`
 **Created**: 2026-12-27
-**Status**: Active; T030.0–T030.2 and T915–T921 are locally verified; T030.3 clean-export and remote CI remain
+**Status**: T030 complete with executed local, clean-export, and PR #26 implementation CI evidence; T040 is next, T900 remains pending
 **Source**: `docs/architecture.md`, `docs/roadmap.md`, `docs/sdd.md`, tasks T000–T003, issue #8 (T010), issue #9 (T020), and issue #10 (T030)
 
 ## Problem
@@ -281,9 +281,9 @@ restores the previous accepted version.
 |---|---|---|
 | FR-001–FR-003 / SC-001–SC-003 | Clean bootstrap, template resolution, required-artifact and negative validator tests | `evidence.md` T000 sections |
 | FR-004 / SC-004 | Architecture import validation, T001 workspace compilation/smoke tests, and the T020/T030 deterministic fixture | Passed locally; T030 completed run, evidence bundle, and replay executed |
-| FR-005–FR-007 / SC-004 | T010 domain/graph tests followed by T020 deterministic execution and worktree fixtures | Passed locally through T030 final evidence; required remote CI pending |
+| FR-005–FR-007 / SC-004 | T010 domain/graph tests followed by T020 deterministic execution and worktree fixtures | Passed locally through T030 final evidence; required remote CI passed on PR #26 |
 | FR-008–FR-010 / SC-005 | T010 lease/session generation tests followed by T030 restart, late-result, bounded retry, and operator-control fixtures | Passed locally; real killed-child/restart, no dangling lease, stale rejection, and bounded attempts executed |
-| FR-011–FR-013 / SC-006–SC-007 | Candidate mismatch, independent review, immutable evidence, and hash replay | Passed locally in Rust and independent Python schema/event/artifact replay; required remote CI pending |
+| FR-011–FR-013 / SC-006–SC-007 | Candidate mismatch, independent review, immutable evidence, and hash replay | Passed locally in Rust and independent Python schema/event/artifact replay; required remote CI passed on PR #26 |
 | FR-014–FR-015 / SC-009 | Canonical trajectory and credential-canary security tests | T020/T030 trajectory, evidence, redaction, path, CLI, and event checks passed locally; optimizer-input coverage pending T040.2 |
 | FR-016–FR-019 / SC-008 | Immutable registry, adapter rejection, held-out evaluation, and rollback fixtures | Pending T040 |
 | FR-020–FR-021 / SC-010 | Required pull request checks and repeated release build with failed-gate rehearsal | Passed; see `evidence.md` T002/T003 sections and linked runs |
