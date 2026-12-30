@@ -161,6 +161,29 @@ fn graph_cannot_force_a_task_ready_before_or_after_failed_dependencies() {
 }
 
 #[test]
+fn graph_restores_durable_attempts_without_re_admitting_or_resetting_them() {
+    let mut graph = TaskGraph::new(vec![task("root", &[]), task("child", &["root"])]).unwrap();
+    graph
+        .claim_task("id-root", "lease-root", "session-root")
+        .unwrap();
+    graph
+        .transition_task("id-root", TaskState::Running)
+        .unwrap();
+    graph.retry_task("id-root", 1).unwrap();
+    graph.transition_task("id-root", TaskState::Ready).unwrap();
+
+    let restored = TaskGraph::restore(graph.tasks()).unwrap();
+    assert_eq!(restored.admission_order(), graph.admission_order());
+    assert_eq!(
+        restored.task("id-root").unwrap(),
+        graph.task("id-root").unwrap()
+    );
+    assert_eq!(restored.task("id-root").unwrap().attempt, 1);
+    assert_eq!(restored.task("id-child").unwrap().state, TaskState::Pending);
+    assert_eq!(restored.ready_task_ids(), vec!["id-root"]);
+}
+
+#[test]
 fn graph_rejects_tasks_from_different_runs() {
     let other_run = Task::new(
         "id-other",

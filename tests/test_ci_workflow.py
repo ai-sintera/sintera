@@ -94,6 +94,11 @@ class PullRequestWorkflowTests(unittest.TestCase):
             "--binary target/debug/sintera",
             commands,
         )
+        self.assertIn(
+            "uv run --frozen --group sdd python -I scripts/validate_verification.py "
+            "--binary target/debug/sintera",
+            commands,
+        )
         setup = next(step for step in self.steps("rust") if step.get("uses") == SETUP_UV)
         self.assertEqual("0.13.15", setup["with"]["version"])
         self.assertEqual("3.11.14", setup["with"]["python-version"])

@@ -9,8 +9,8 @@ use std::{
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sintera_domain::{
-    AgentSession, AgentSessionState, DomainError, ErrorCode, Event, Lease, NewEvent,
-    OffsetDateTime, Run, RunState, SCHEMA_VERSION, Task, TaskState,
+    AgentSession, AgentSessionState, DomainError, ErrorCode, Event, Lease, LeaseReleaseReason,
+    NewEvent, OffsetDateTime, Run, RunState, SCHEMA_VERSION, Task, TaskState,
 };
 
 const INITIAL_MIGRATION: &str = include_str!("initial_migration.sql");
@@ -291,7 +291,7 @@ impl Store {
                 document
             ],
         )?;
-        apply_projections(&transaction, &event.run_id, event.occurred_at, &projections)?;
+        apply_projections(&transaction, &event, &projections)?;
         transaction.commit()?;
         Ok(event)
     }
@@ -305,6 +305,17 @@ impl Store {
         u64::try_from(count).map_err(|_| {
             StorageError::Migration("SQLite returned a negative event count".to_owned())
         })
+    }
+
+    /// Return a run's raw events only after verifying the complete sequence and hash chain.
+    pub fn events(&self, run_id: &str) -> StorageResult<Vec<Event>> {
+        let events = read_events(&self.connection, run_id)?;
+        let mut previous_hash: Option<String> = None;
+        for (expected_sequence, event) in (1_u64..).zip(&events) {
+            verify_event(event, expected_sequence, previous_hash.as_deref())?;
+            previous_hash = Some(event.event_hash.clone());
+        }
+        Ok(events)
     }
 
     pub fn snapshot(&self, run_id: &str) -> StorageResult<RunSnapshot> {
@@ -549,17 +560,18 @@ fn validate_projection_version(version: &str, field: &str) -> StorageResult<()> 
 
 fn apply_projections(
     transaction: &Transaction<'_>,
-    run_id: &str,
-    occurred_at: OffsetDateTime,
+    event: &Event,
     projections: &ProjectionSet,
 ) -> StorageResult<()> {
+    let run_id = event.run_id.as_str();
+    let occurred_at = event.occurred_at;
     if let Some(run) = &projections.run {
         if run.id != run_id {
             return Err(
                 DomainError::validation("Run projection does not match Event.run_id").into(),
             );
         }
-        validate_run_projection(transaction, run_id, run, occurred_at)?;
+        validate_run_projection(transaction, run_id, run, occurred_at, event)?;
         let document = serde_json::to_string(run)?;
         transaction
             .execute(
@@ -636,6 +648,23 @@ fn apply_projections(
                 ],
             )
             .map_err(map_projection_error)?;
+    }
+    for task in &projections.tasks {
+        validate_task_liveness(transaction, run_id, task, occurred_at)?;
+    }
+    for session in &projections.sessions {
+        if session.state == AgentSessionState::Completed
+            && !projections
+                .tasks
+                .iter()
+                .any(|task| task.id == session.task_id && task.state == TaskState::Succeeded)
+        {
+            return Err(DomainError::new(
+                ErrorCode::LeaseLost,
+                "AgentSession.completed requires same-event Task success and lease cleanup",
+            )
+            .into());
+        }
     }
     Ok(())
 }
@@ -728,6 +757,7 @@ fn validate_run_projection(
     run_id: &str,
     run: &Run,
     occurred_at: OffsetDateTime,
+    event: &Event,
 ) -> StorageResult<()> {
     let previous = load_run(transaction, &run.id)?;
     if let Some(previous) = previous {
@@ -756,7 +786,11 @@ fn validate_run_projection(
         } else {
             expected.transition_to(run.state, run.finished_at.unwrap_or(occurred_at))?;
         }
-        return ensure_projection_matches(&expected, run, "Run");
+        ensure_projection_matches(&expected, run, "Run")?;
+        if run.state == RunState::Completed {
+            validate_completed_evidence(event, run)?;
+        }
+        return Ok(());
     }
 
     let mut expected = Run::new(
@@ -783,6 +817,92 @@ fn validate_run_projection(
     ensure_projection_matches(&expected, run, "Run")?;
     if run.id != run_id {
         return Err(DomainError::validation("Run projection has the wrong run identity").into());
+    }
+    Ok(())
+}
+
+fn validate_completed_evidence(event: &Event, run: &Run) -> StorageResult<()> {
+    let candidate = run.candidate_revision.as_deref().ok_or_else(|| {
+        DomainError::new(
+            ErrorCode::InvalidTransition,
+            "completed Run has no candidate",
+        )
+    })?;
+    let evidence = event
+        .data
+        .get("evidence")
+        .and_then(|value| value.as_object());
+    let evidence_hash = evidence
+        .and_then(|evidence| evidence.get("content_hash"))
+        .and_then(|value| value.as_str());
+    let event_evidence_hash = event
+        .data
+        .get("evidence_content_hash")
+        .and_then(|value| value.as_str());
+    let valid_structure = evidence.is_some_and(|evidence| {
+        let checks = evidence.get("checks").and_then(|value| value.as_array());
+        let review = evidence.get("review").and_then(|value| value.as_object());
+        evidence
+            .get("schema_version")
+            .and_then(|value| value.as_str())
+            == Some("1.0")
+            && evidence.get("run_id").and_then(|value| value.as_str()) == Some(run.id.as_str())
+            && evidence
+                .get("base_revision")
+                .and_then(|value| value.as_str())
+                == Some(run.base_revision.as_str())
+            && evidence
+                .get("candidate_revision")
+                .and_then(|value| value.as_str())
+                == Some(candidate)
+            && evidence
+                .get("terminal_state")
+                .and_then(|value| value.as_str())
+                == Some("completed")
+            && evidence
+                .get("content_hash")
+                .and_then(|value| value.as_str())
+                .is_some_and(|hash| {
+                    hash.len() == 64
+                        && hash
+                            .bytes()
+                            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+                })
+            && checks.is_some_and(|checks| {
+                !checks.is_empty()
+                    && checks.iter().all(|check| {
+                        check
+                            .get("candidate_revision")
+                            .and_then(|value| value.as_str())
+                            == Some(candidate)
+                            && check.get("status").and_then(|value| value.as_str())
+                                == Some("passed")
+                    })
+            })
+            && review.is_some_and(|review| {
+                review
+                    .get("candidate_revision")
+                    .and_then(|value| value.as_str())
+                    == Some(candidate)
+                    && review.get("decision").and_then(|value| value.as_str()) == Some("approved")
+                    && review
+                        .get("generation")
+                        .and_then(|value| value.as_u64())
+                        .is_some_and(|generation| generation > 0)
+            })
+            && evidence
+                .get("artifacts")
+                .and_then(|value| value.as_array())
+                .is_some_and(|artifacts| !artifacts.is_empty())
+    });
+    if event.event_type != "verification.completed"
+        || event.candidate_revision.as_deref() != Some(candidate)
+        || event_evidence_hash != evidence_hash
+        || !valid_structure
+    {
+        return Err(invalid_transition(
+            "Run.completed requires verification.completed with candidate-pinned passed checks, approved review, artifacts, and evidence hash",
+        ));
     }
     Ok(())
 }
@@ -907,6 +1027,31 @@ fn validate_task_projection(
             _ => expected.transition_to(task.state)?,
         }
         ensure_projection_matches(&expected, task, "Task")?;
+        if task.state == TaskState::Leased
+            && let Some(previous_lease_id) = &previous.lease_id
+        {
+            let previous_lease = load_lease(transaction, previous_lease_id)?.ok_or_else(|| {
+                DomainError::new(ErrorCode::LeaseLost, "previous Task lease is missing")
+            })?;
+            if previous_lease.released_at.is_none() {
+                return Err(DomainError::new(
+                    ErrorCode::LeaseLost,
+                    "a new Task claim requires every earlier lease to be released",
+                )
+                .into());
+            }
+        }
+        if task.state == TaskState::Succeeded {
+            if !matches!(
+                run.state,
+                RunState::Running | RunState::Paused | RunState::Verifying
+            ) {
+                return Err(invalid_transition(
+                    "Task success is not allowed in the current Run state",
+                ));
+            }
+            ensure_current_result(transaction, &previous, occurred_at)?;
+        }
         if task.state == TaskState::Ready {
             ensure_dependencies_ready(transaction, task)?;
         }
@@ -1001,6 +1146,25 @@ fn validate_session_projection(
             expected.transition_to(session.state, session.ended_at.unwrap_or(occurred_at))?;
         }
         ensure_projection_matches(&expected, session, "AgentSession")?;
+        if heartbeat_changed || session.state == AgentSessionState::Active {
+            let run = load_run(transaction, run_id)?.ok_or_else(|| {
+                DomainError::new(ErrorCode::NotFound, format!("unknown Run.id: {run_id}"))
+            })?;
+            if !matches!(
+                run.state,
+                RunState::Running | RunState::Paused | RunState::Verifying
+            ) {
+                return Err(if heartbeat_changed {
+                    DomainError::new(
+                        ErrorCode::LeaseLost,
+                        "heartbeat is denied after cancellation or terminal completion",
+                    )
+                    .into()
+                } else {
+                    invalid_transition("session activation is denied in the current Run state")
+                });
+            }
+        }
         if heartbeat_changed {
             ensure_current_session(&task, session)?;
         }
@@ -1059,6 +1223,19 @@ fn validate_lease_projection(
                 format!("unknown AgentSession.id: {}", lease.session_id),
             )
         })?;
+        let run = load_run(transaction, run_id)?.ok_or_else(|| {
+            DomainError::new(ErrorCode::NotFound, format!("unknown Run.id: {run_id}"))
+        })?;
+        if !matches!(
+            run.state,
+            RunState::Running | RunState::Paused | RunState::Verifying
+        ) {
+            return Err(DomainError::new(
+                ErrorCode::LeaseLost,
+                "lease renewal is denied after cancellation or terminal completion",
+            )
+            .into());
+        }
         expected.renew(&session, lease.generation, occurred_at, lease.expires_at)?;
         ensure_projection_matches(&expected, lease, "Lease")?;
         return ensure_current_lease(&task, &session, lease);
@@ -1072,6 +1249,13 @@ fn validate_lease_projection(
         lease.expires_at,
     )?;
     ensure_projection_matches(&expected, lease, "Lease")?;
+    if !lease.is_active(occurred_at) {
+        return Err(DomainError::new(
+            ErrorCode::LeaseLost,
+            "an initial Lease must be active at its claim event",
+        )
+        .into());
+    }
     let session = load_session(transaction, &lease.session_id)?.ok_or_else(|| {
         DomainError::new(
             ErrorCode::NotFound,
@@ -1079,6 +1263,120 @@ fn validate_lease_projection(
         )
     })?;
     ensure_current_lease(&task, &session, lease)
+}
+
+fn load_current_claim(
+    transaction: &Transaction<'_>,
+    task: &Task,
+) -> StorageResult<(AgentSession, Lease)> {
+    let session_id = task.claimed_by.as_deref().ok_or_else(|| {
+        DomainError::new(
+            ErrorCode::LeaseLost,
+            "claimed Task has no current AgentSession",
+        )
+    })?;
+    let lease_id = task.lease_id.as_deref().ok_or_else(|| {
+        DomainError::new(ErrorCode::LeaseLost, "claimed Task has no current Lease")
+    })?;
+    let session = load_session(transaction, session_id)?.ok_or_else(|| {
+        DomainError::new(
+            ErrorCode::LeaseLost,
+            "current AgentSession projection is missing",
+        )
+    })?;
+    let lease = load_lease(transaction, lease_id)?.ok_or_else(|| {
+        DomainError::new(ErrorCode::LeaseLost, "current Lease projection is missing")
+    })?;
+    ensure_current_lease(task, &session, &lease)?;
+    Ok((session, lease))
+}
+
+fn ensure_current_result(
+    transaction: &Transaction<'_>,
+    task: &Task,
+    occurred_at: OffsetDateTime,
+) -> StorageResult<()> {
+    let (session, lease) = load_current_claim(transaction, task)?;
+    if session.state != AgentSessionState::Active || !lease.is_active(occurred_at) {
+        return Err(DomainError::new(
+            ErrorCode::LeaseLost,
+            "only an active current session with an unexpired lease can submit a result",
+        )
+        .into());
+    }
+    session.can_submit(session.generation)?;
+    Ok(())
+}
+
+fn validate_task_liveness(
+    transaction: &Transaction<'_>,
+    run_id: &str,
+    task: &Task,
+    occurred_at: OffsetDateTime,
+) -> StorageResult<()> {
+    let task = load_task_for_run(transaction, &task.id, run_id)?;
+    if task.attempt == 0 {
+        return Ok(());
+    }
+    let (session, lease) = load_current_claim(transaction, &task)?;
+    if matches!(task.state, TaskState::Leased | TaskState::Running) {
+        let run = load_run(transaction, run_id)?.ok_or_else(|| {
+            DomainError::new(ErrorCode::NotFound, format!("unknown Run.id: {run_id}"))
+        })?;
+        let verification_role = matches!(
+            task.role,
+            sintera_domain::TaskRole::Reviewer | sintera_domain::TaskRole::Evaluator
+        );
+        let allowed = match task.state {
+            TaskState::Leased => {
+                run.state == RunState::Running
+                    || (run.state == RunState::Verifying && verification_role)
+            }
+            TaskState::Running => matches!(
+                run.state,
+                RunState::Running | RunState::Paused | RunState::Verifying
+            ),
+            _ => unreachable!(),
+        };
+        if !allowed {
+            return Err(invalid_transition(
+                "task claim/activation is denied in the current Run state",
+            ));
+        }
+    }
+    let valid = match task.state {
+        TaskState::Leased => {
+            matches!(
+                session.state,
+                AgentSessionState::Starting | AgentSessionState::Active
+            ) && lease.is_active(occurred_at)
+        }
+        TaskState::Running => {
+            matches!(
+                session.state,
+                AgentSessionState::Active | AgentSessionState::Terminating
+            ) && lease.is_active(occurred_at)
+        }
+        TaskState::Succeeded => {
+            session.state == AgentSessionState::Completed
+                && lease.release_reason == Some(LeaseReleaseReason::Completed)
+                && lease.released_at.is_some()
+        }
+        TaskState::Ready
+        | TaskState::RetryWait
+        | TaskState::Blocked
+        | TaskState::Failed
+        | TaskState::Cancelled => lease.released_at.is_some(),
+        TaskState::Pending => false,
+    };
+    if !valid {
+        return Err(DomainError::new(
+            ErrorCode::LeaseLost,
+            "Task projection has a dangling, expired, or mismatched session/lease",
+        )
+        .into());
+    }
+    Ok(())
 }
 
 fn ensure_current_session(task: &Task, session: &AgentSession) -> StorageResult<()> {

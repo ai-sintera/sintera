@@ -9,7 +9,7 @@ pub use contract::{
     ProviderWrite, ReviewDecision,
 };
 pub use deterministic::DeterministicProvider;
-pub use process::ProcessProvider;
+pub use process::{BoundedCommand, BoundedCommandOutput, ProcessProvider};
 
 use std::path::Path;
 

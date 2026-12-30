@@ -114,6 +114,7 @@ jobs:
         run: |
           cargo build -p sintera-cli --locked
           uv run --frozen --group sdd python -I scripts/validate_local_execution.py --binary target/debug/sintera
+          uv run --frozen --group sdd python -I scripts/validate_verification.py --binary target/debug/sintera
 
   sdd:
     name: SDD contracts and architecture

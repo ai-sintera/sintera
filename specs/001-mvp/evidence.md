@@ -462,6 +462,143 @@ orchestration, final independent verification/evidence, and benchmark evidence r
   `mergeStateStatus: CLEAN`, and the active `main` ruleset still requires `Required PR checks`. Merge was
   not performed. The evidence-only follow-up is subject to a new required run and is not presumed green.
 
+## T030 durable recovery and independent verification
+
+### Design and expected test-first failures
+
+- **Design gate**: `./scripts/validate-sdd` after ADR-003, `evidence-bundle.v1`, architecture edges, and
+  the fixture pack manifest.
+- **Result**: Passed with 14 contracts, required artifacts, architecture, and FR/SC traceability. The
+  semantic pack/source hash test initially failed because the packaged manifest and implementation did
+  not exist; the final sync/hash tests pass after implementation.
+
+- **Domain pre-implementation**: `cargo test -p sintera-domain --all-features --locked` failed on missing
+  `EvidenceImmutable`, `TaskGraph::restore`, and `TaskGraph::tasks`. The recovery session table also
+  rejected the new expired-starting-session edge before implementation.
+- **Final domain result**: 22/22 tests passed, including restoration without attempt reset and the stable
+  `evidence_immutable` code.
+
+- **Storage pre-implementation**: three new regressions proved that the baseline committed a paused-run
+  claim, an expired-lease late success, and task success without same-event session/lease cleanup.
+- **Convergence pre-implementation**: four further regressions proved that baseline storage accepted an
+  ungated `Run.completed`, task activation after cancellation, heartbeat after cancellation, and
+  standalone session completion. The evaluator parser also accepted explicit-null `tool_call_id`.
+- **Final storage result**: 29/29 tests passed. Invalid events roll back event and projection writes;
+  valid reviewer claims remain allowed in `verifying`, and valid cancellation remains resumable. The
+  independent parser rejects explicit null. All five convergence findings were reproduced before fixes.
+
+- **Coordinator/verification pre-implementation**: recovery tests failed on missing Coordinator,
+  claim/recovery/result types. Verification tests failed on missing evaluator engine, evidence,
+  preparation, and replay APIs. The CLI regression returned exit 4 with the old T030.2-pending message.
+  A workflow regression failed because required CI lacked `validate_verification.py`.
+- **Final targeted results**: Coordinator recovery and verification passed 9/9 integration tests; the full
+  workspace suite covers runner and CLI dependent paths after all convergence guards; CLI passed 3/3.
+
+### Recovery and operator-control evidence
+
+- **Command**: `cargo test -p sintera-coordinator --test recovery --all-features --locked`.
+- **Result**: Passed. Two restart cases start and kill a real `/bin/sleep` fixture worker, reopen SQLite,
+  expire the durable lease before/after heartbeat, mark stale, retire, release with `stale`, requeue, and
+  complete generation 2. Late generation-1 output creates only `result.late_rejected`; projections do not
+  change. A starting expired session with budget zero persists failed Task/Run, retires the session, and
+  releases the lease without another attempt. Repeated recovery adds no events.
+- **Pause/resume/cancel**: Passed. Paused claims fail atomically, active heartbeats remain valid while
+  paused, paused recovery retains `retry_wait`, and resume makes it ready. Cancellation invokes the
+  supplied process terminator, kills/reaps the fixture child, retires sessions, releases leases, cancels
+  remaining tasks, and reaches `cancelled` only with no live lease/session. All cases require
+  snapshot/verified-replay equality.
+- **Defect corrected by tests**: Reusing one pause/resume request ID incorrectly returned the first cycle's
+  event. Request identity now includes the operation timestamp; repeated pause/resume cycles execute
+  exactly once per new request and idempotently on retry.
+
+### Candidate-pinned verification and immutable evidence
+
+- **Command**: `cargo test -p sintera-coordinator --test verification --all-features --locked`.
+- **Result**: Passed. Actual temporary Git executions produce one candidate, three trajectories, a patch,
+  fixed-pack checks, and a distinct reviewer decision. Candidate-mismatched checks and review are rejected
+  without terminal mutation. A real `changes_requested` provider review and an injected failed-check
+  engine both produce failed Run/evidence and cannot complete. Evidence contains recovery/late-rejection
+  event IDs, types, and hashes.
+- **Crash and immutability**: A prepared evidence file without a terminal event does not replay as
+  accepted. Finalization reuses the identical prepared bundle, a repeated finalization adds no event, and
+  a conflicting bundle is rejected with `evidence_immutable` without changing bytes. Direct edits to the
+  terminal decision and to `patch.diff` each make replay fail. Read-only permissions are tested as defense
+  in depth; hash/event comparison is the tamper-evidence mechanism.
+- **Terminal storage gate**: `Run.completed` requires `verification.completed`, matching event/run/bundle
+  candidate, nonempty passed checks, approved review, artifact references, and matching evidence hash.
+  Evaluator replay additionally validates the complete schema and canonical check/review/bundle hashes,
+  raw event chain, persisted review identity, and referenced bytes.
+
+- **Actual CLI and independent Python replay**: `cargo build -p sintera-cli --locked && uv run --frozen
+  --group sdd python -I scripts/validate_verification.py --binary target/debug/sintera`.
+- **Result**: Passed. The helper executed `sintera run ... --wait`; validated actual `run.v1`,
+  `evidence-bundle.v1`, all `trajectory.v1`, and `events.v1` documents with format checking; independently
+  recomputed the full SQLite event hash chain; compared terminal event and file evidence byte content by
+  JSON value; verified evaluator manifest/source hash, all check/review/bundle canonical hashes, and four
+  artifact SHA-256 values; derived `completed`; checked read-only evidence; and found no credential canary
+  in CLI, Git, SQLite, trajectories, patch, or evidence. `scripts/validate_local_execution.py` continues
+  to prove that `execute` stops in `verifying` without final evidence.
+
+### Full local gates and convergence
+
+- **Commands**: `cargo fmt --all --check`; `cargo clippy --workspace --all-targets --all-features --locked
+  -- -D warnings`; `cargo test --workspace --all-features --locked`.
+- **Result after T915–T921**: Passed on Rust 1.101.0; 85/85 tests across 33 suites, with no Clippy warnings.
+  An intermediate Clippy run found one collapsible-if and two test-only unused-variable/mut warnings;
+  these were corrected and the full gate rerun passed.
+
+- **Commands**: Full Python `unittest` discovery; `./scripts/validate-sdd`; `uv lock --check`; both runtime
+  Python helpers; `git diff --check`.
+- **Result**: Python passed 41/41 tests, including workflow, evidence schema, pack sync/hash, and negative
+  SDD fixtures. SDD accepted 14 contracts and all traceability. The verification helper is present in the
+  required Rust CI job. Clean-export and remote PR results are recorded separately after execution.
+- **Converge**: Initial scoped T030 pass appended T915–T918 for terminal evidence, cancellation guards,
+  atomic session completion, and explicit-null parsing. Independent review then found sibling cleanup,
+  lease-only renewal, and unknown evaluator-field defects; Phase 10 added T919–T921. All were implemented
+  test-first. The final scoped Converge found zero remaining T030 gaps and left `tasks.md` unchanged;
+  narrow independent follow-up confirmed all three original failure scenarios fixed.
+- **Final remediation evidence**: Recovery exhaustion now records the failed attempt, enters durable
+  `cancelling`, terminates live siblings, releases every lease, cancels remaining work, and only then
+  commits `failed`; restart can resume cleanup, including an already-failed Run with dangling state.
+  Lease-only renewal is rejected after cancellation/terminal completion. Unknown evaluator JSON fields
+  fail deserialization and replay. Final recovery passed 20/20 repeated runs and verification replay an
+  additional 3/3 after these fixes.
+- **Intentionally pending future stages**: Unchecked benchmark/held-out/SkillOpt optimizer-input/promotion/
+  rollback items belong to T040. The independent final all-MVP verdict belongs to T900. They are deliberate
+  pending stages, not failed or incomplete acceptance criteria for issue #10.
+
+### Clean staged-export verification
+
+- **Command**: Exported the staged index into the new empty directory
+  `/var/lib/bb/projects/ai-sintera/.t030-clean.6Zw7V5`, initialized a local test commit, and ran Rust
+  format/Clippy/test/check/build, locked uv setup, both runtime helpers, Python/SDD gates, Spec Kit
+  integration/templates, `cargo publish --workspace --dry-run --locked`, and `git diff --check`.
+- **Preflight result**: Passed without the working checkout's target or virtual environment. Rust passed
+  83/83 tests, Python 41/41, both actual runtime oracles passed, all 14 contracts and architecture
+  validated, integration was `OK`, and every override resolved. All eleven crates packaged and verified;
+  every registry upload aborted as expected by dry run. No release or registry mutation occurred. A final
+  export of the committed review snapshot is repeated after scoped review; this preflight is not remote CI.
+- **Final reviewed-snapshot result**: The complete same command set passed again in
+  `/var/lib/bb/projects/ai-sintera/.t030-verified.yjPi8t`, including 85 Rust tests, 41 Python tests, both
+  runtime oracles, all SDD/integration/template checks, and packaging/verification of all eleven crates.
+  This is the exact staged runtime/contract snapshot selected for the initial MR commit; this evidence
+  paragraph is appended after that execution and does not change runtime or contracts.
+- **Lifetime stress**: Coordinator recovery and provider process-lifetime suites each passed 20/20 repeated
+  runs after the convergence fixes. Cargo package-cache waits came from the concurrent clean build and did
+  not produce test failures. `actionlint` was unavailable in this environment; workflow regression tests
+  ran locally and the real GitHub workflow remains a required remote gate.
+
+### Remote pull request checks
+
+- **Implementation PR**: [#26](https://github.com/ai-sintera/sintera/pull/26), commit
+  `246e10e081344553d6d36ea150309ada78b9e612`, [run
+  52795589970](https://github.com/ai-sintera/sintera/actions/runs/52795589970).
+- **Result**: Passed 4/4 checks: `Rust quality and tests`, `SDD contracts and architecture`,
+  `Workspace test results`, and `Required PR checks`. The Rust job executed both runtime contract oracles
+  successfully. GitHub reported `mergeStateStatus: CLEAN`, and the live `main` ruleset still requires
+  `Required PR checks`. Merge was not performed. This evidence-only follow-up is subject to the same
+  required workflow; its final run is reported at the PR rather than presumed from this earlier commit.
+
 ## Defects found and corrected during verification
 
 1. The first implementation run exposed a `TypeError` in required-file collection construction and a
@@ -518,11 +655,14 @@ orchestration, final independent verification/evidence, and benchmark evidence r
   deterministic in-process provider, a bounded trusted process adapter, structured local execution,
   guarded worktrees, and canonical trajectory filesystem artifacts. It introduces no production network
   provider, freehand harness, or production database service.
-- T020 intentionally stops `execute` in `verifying`. It does not produce the final immutable evidence
-  bundle, run deterministic evaluator packs, perform killed-worker/restart recovery, accept late-result
-  policy transitions, or execute held-out SkillOpt evaluation. Those remain assigned to T030/T040. T020
-  supplies only the execution/trajectory portion of SC-004 and the local trajectory/log portion of
-  SC-009; final SC-004 evidence and optimizer-input coverage are not claimed.
+- T020 intentionally stops `execute` in `verifying`. T030's `run` now performs deterministic fixture
+  checks, distinct review, immutable evidence, and replay; coordinator tests exercise killed-worker
+  recovery and operator control over durable file state. There is no background coordinator service or
+  production network provider. Only the fixed built-in `fixture-checks` evaluator is admitted; arbitrary
+  external packs, freehand execution, and distributed recovery are not implemented.
+- T030 supplies executed SC-004–SC-007 evidence and covers canaries in trajectories, logs, candidate,
+  SQLite, and evidence. Held-out SkillOpt evaluation, optimizer-input canary coverage, promotion, and
+  rollback remain T040; the final all-MVP independent verdict remains T900.
 - Static schema and architecture validation does not prove runtime behavior.
 - The T000 clean export test used the staged Git index and a new empty directory, not a second
   networked clone. The pinned Spec Kit installation itself was tested from its official remote source.
@@ -535,15 +675,15 @@ orchestration, final independent verification/evidence, and benchmark evidence r
 - No production GitHub release, crates.io upload, registry failure, or public rollback was executed.
   Dry runs and rehearsal runs do not prove the configured registry credential or production recovery.
   Rollback documentation was inspected, and local checksum restoration mechanics were executed.
-- An independent reviewer verdict for T000, T001, T002, T003, T010, T020, or the complete MVP has not been
-  issued; this evidence is an implementing-agent self-check. T020's scoped Converge completed, but the
-  separate broad reviewer was stopped without a complete report. Any scoped read-only review is not a
-  substitute for the final independent MVP verdict.
+- An independent final reviewer verdict for T000, T001, T002, T003, T010, T020, T030, or the complete
+  MVP has not been issued; this evidence is an implementing-agent self-check. Scoped Converge and any
+  scoped read-only review are not a substitute for the final independent T900 verdict.
 
 ## Reviewer decision
 
-- **Verdict**: T000, T001, T002, T003, T010, and T020 acceptance checks passed. PR #25's implementation
-  CI passed 4/4 and is recorded above; its evidence-only follow-up remains subject to the same required
-  workflow. No independent final verdict has been issued, and the MVP remains active and incomplete.
+- **Verdict**: T000, T001, T002, T003, T010, T020, and scoped T030 acceptance checks passed locally, in
+  clean export, and on PR #26's implementation run (4/4 checks). The evidence-only update uses the same
+  required workflow. No independent final verdict has been issued; T040/T900 remain pending and the MVP
+  remains active.
 - **Reviewer**: Implementing agent, self-check only
-- **Timestamp**: 2026-12-29 (UTC)
+- **Timestamp**: 2026-12-30 (UTC)

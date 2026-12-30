@@ -3,7 +3,9 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use sintera_domain::{DomainError, ErrorCode};
+use sintera_coordinator::{Coordinator, Finalization, VerificationRequest};
+pub use sintera_domain::RunState;
+use sintera_domain::{DomainError, ErrorCode, OffsetDateTime};
 use sintera_runner::{ExecutionOutcome, LocalExecutionConfig, Redactor, execute_deterministic};
 
 #[derive(Debug, Clone)]
@@ -11,6 +13,12 @@ pub struct ExecuteLocalRequest {
     pub repository: PathBuf,
     pub brief: String,
     pub wait: bool,
+}
+
+#[derive(Debug)]
+pub struct RunLocalOutcome {
+    pub execution: ExecutionOutcome,
+    pub finalization: Finalization,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,4 +74,43 @@ pub fn execute(request: ExecuteLocalRequest) -> Result<ExecutionOutcome, ApiErro
         LocalExecutionConfig::new(request.repository, request.brief).with_redactor(redactor),
     )
     .map_err(Into::into)
+}
+
+/// Run the deterministic local path through independent verification.
+/// T030 has no background worker service, so both wait and non-wait invocation complete synchronously.
+pub fn run(request: ExecuteLocalRequest) -> Result<RunLocalOutcome, ApiError> {
+    if request.brief.trim().is_empty() {
+        return Err(ApiError {
+            code: ErrorCode::ContractValidationFailed,
+            message: "run brief must be nonempty".to_owned(),
+        });
+    }
+    let execution = execute(ExecuteLocalRequest {
+        repository: request.repository,
+        brief: request.brief,
+        wait: true,
+    })?;
+    let artifact_root = execution
+        .artifact_paths
+        .first()
+        .and_then(|path| path.parent())
+        .map(|path| path.to_path_buf())
+        .ok_or_else(|| ApiError {
+            code: ErrorCode::ExecutionFailed,
+            message: "execution returned no run artifact root".to_owned(),
+        })?;
+    let verification = VerificationRequest {
+        run: execution.run.clone(),
+        tasks: execution.tasks.clone(),
+        sessions: execution.sessions.clone(),
+        artifact_root,
+        worktree_path: execution.worktree_path.clone(),
+        evaluated_at: OffsetDateTime::now_utc(),
+    };
+    let mut coordinator = Coordinator::open(&execution.database_path)?;
+    let finalization = coordinator.finalize(verification)?;
+    Ok(RunLocalOutcome {
+        execution,
+        finalization,
+    })
 }

@@ -149,8 +149,9 @@ trigger -> admit -> plan -> schedule -> execute -> verify -> record evidence
 ## Development
 
 The Rust workspace implements the eleven crate boundaries defined in
-[`ADR-001`](specs/001-mvp/decisions/ADR-001.md) and the T020 composition amendment in
-[`ADR-002`](specs/001-mvp/decisions/ADR-002.md). Install [`rustup`](https://rustup.rs/) and use the
+[`ADR-001`](specs/001-mvp/decisions/ADR-001.md), the T020 composition amendment in
+[`ADR-002`](specs/001-mvp/decisions/ADR-002.md), and the T030 recovery/evidence decision in
+[`ADR-003`](specs/001-mvp/decisions/ADR-003.md). Install [`rustup`](https://rustup.rs/) and use the
 committed `rust-toolchain.toml`; stable Rust 1.101.0 is both the selected toolchain and the MSRV.
 
 ```bash
@@ -163,18 +164,23 @@ The domain crate implements deterministic Run, Task, AgentSession, and Lease tra
 graphs, stable errors, and event hashing. The storage crate adds versioned SQLite WAL migrations,
 atomic event/projection transactions, idempotency, and verified replay. T020 adds canonical Git
 worktrees, a deterministic provider and bounded process adapter, structured planner/worker/reviewer
-harnesses, durable heartbeats, redaction, and canonical trajectories.
+harnesses, durable heartbeats, redaction, and canonical trajectories. T030 adds resumable stale-lease
+recovery, bounded retry, late-result rejection, pause/resume/cancel orchestration, independent fixture
+checks/review gating, and immutable candidate-pinned evidence replay.
 
 ```bash
 cargo build -p sintera-cli --locked
 target/debug/sintera execute --repository /path/to/fixture --brief 'Fix the fixture' --wait
+target/debug/sintera run --repository /path/to/fixture --brief 'Fix the fixture' --wait
 ```
 
 `execute` prints `run.v1` in `verifying` and writes three trajectories plus a redacted patch under the
-fixture's `.sintera/artifacts/<run-id>/` directory. It deliberately does not claim the final independent
-verification or immutable evidence assigned to T030.2. The full verification-oriented `sintera run`
-command remains unavailable until that later task. See [the quickstart](specs/001-mvp/quickstart.md)
-for a complete temporary-repository fixture and independent schema/hash validation.
+fixture's `.sintera/artifacts/<run-id>/` directory; it deliberately performs no final acceptance. `run`
+adds independent checks and review, writes read-only `evidence.json`, embeds the identical bundle in the
+terminal event, and returns `completed` only after full replay passes. Failed checks or review preserve
+`failed` evidence and return nonzero. Validate actual output independently with
+`scripts/validate_local_execution.py` and `scripts/validate_verification.py`. See [the
+quickstart](specs/001-mvp/quickstart.md) for complete temporary-repository fixtures.
 
 ## Documentation
 
@@ -185,6 +191,6 @@ for a complete temporary-repository fixture and independent schema/hash validati
 - [Pull request CI](docs/ci.md)
 - [Release CI/CD and rollback](docs/release.md)
 
-The repository contains implemented T010 domain/storage behavior and T020 local execution, plus
-versioned contracts for later runtime boundaries. Recovery, final independent verification/evidence,
-and SkillOpt promotion remain pending in roadmap order.
+The repository contains implemented T010 domain/storage behavior, T020 local execution, and T030
+recovery plus independent verification/evidence. SkillOpt promotion and the final independent MVP
+verdict remain pending in roadmap order.

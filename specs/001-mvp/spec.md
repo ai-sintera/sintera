@@ -1,9 +1,9 @@
 # Feature: Sintera MVP
 
-**Feature Branch**: `feat/t020-local-execution`
+**Feature Branch**: `feat/t030-recovery-verification`
 **Created**: 2026-12-27
-**Status**: Active; T000–T003, T010, and T020 complete, T030 is next; T020 evidence-only follow-up CI pending
-**Source**: `docs/architecture.md`, `docs/roadmap.md`, `docs/sdd.md`, tasks T000–T003, issue #8 (T010), and issue #9 (T020)
+**Status**: T030 complete with executed local, clean-export, and PR #26 implementation CI evidence; T040 is next, T900 remains pending
+**Source**: `docs/architecture.md`, `docs/roadmap.md`, `docs/sdd.md`, tasks T000–T003, issue #8 (T010), issue #9 (T020), and issue #10 (T030)
 
 ## Problem
 
@@ -201,6 +201,9 @@ restores the previous accepted version.
   check and the reproducibility gate have passed; rehearsal runs MUST NOT receive them.
 - Security tests cover denied paths, unknown schema versions, secret redaction, process timeout, and
   late-result rejection.
+- T030 evaluator commands are fixed by the built-in pack and run without a shell or inherited provider
+  credentials. Check output is bounded and raw stderr is not persisted. Evidence stores hashes and
+  redacted decision metadata rather than arbitrary process environments or unbounded logs.
 
 ## Evaluation requirements
 
@@ -258,17 +261,30 @@ restores the previous accepted version.
 - T020's real provider boundary is the deterministic fixture plus a trusted, versioned process adapter
   used for protocol/lifetime coverage. Production network providers and the freehand harness are not
   introduced by this task. Provider responses are untrusted; only Rust applies validated relative writes.
+- T030.1 performs explicit, idempotent recovery over persisted leases after their expiration or after a
+  prior stale marker. It never retires an unexpired healthy lease merely because the coordinator
+  restarted. Attempt counts increment on claims, not requeues. A starting session with an expired lease
+  may enter `stale` directly; only an active current generation can heartbeat or submit output.
+- T030.2 uses a content-pinned built-in fixture evaluator with fixed local Git commands, bounded process
+  lifetime, cleared credentials, and no network. Arbitrary evaluator-pack installation remains outside
+  the MVP. The reviewer session supplies an independent review record, while the coordinator alone owns
+  the terminal run decision. `sintera execute` remains execution-only; `sintera run` completes only when
+  deterministic checks and review pass.
+- T030 evidence is a write-once `evidence.json` document under the run artifact root. Its identical JSON
+  value is embedded in the terminal event. Create-new/read-only permissions prevent accidental replacement
+  but are not treated as protection against a filesystem owner; replay recomputes all hashes, compares the
+  event and file, and rejects any mutation. Existing migration-version-1 databases require no migration.
 
 ## Requirement and evidence map
 
 | ID | Verification artifact or method | Evidence reference |
 |---|---|---|
 | FR-001–FR-003 / SC-001–SC-003 | Clean bootstrap, template resolution, required-artifact and negative validator tests | `evidence.md` T000 sections |
-| FR-004 / SC-004 | Architecture import validation, T001 workspace compilation/smoke tests, and the T020 deterministic fixture | T001 and T020 local execution/trajectory checks passed; final SC-004 evidence pending T030.2 |
-| FR-005–FR-007 / SC-004 | T010 domain/graph tests followed by T020 deterministic execution and worktree fixtures | T010 and T020 local checks passed; final SC-004 evidence bundle pending T030.2 |
-| FR-008–FR-010 / SC-005 | T010 lease/session generation tests followed by restart, late-result, bounded retry, and operator-control fixtures | T010 domain and durable replay checks passed locally; end-to-end recovery evidence pending T030.1 |
-| FR-011–FR-013 / SC-006–SC-007 | Candidate mismatch, independent review, immutable evidence, and hash replay | Pending T030.2 |
-| FR-014–FR-015 / SC-009 | Canonical trajectory and credential-canary security tests | T020 trajectory, redaction, path, and CLI checks passed locally; optimizer-input coverage pending T040.2 |
+| FR-004 / SC-004 | Architecture import validation, T001 workspace compilation/smoke tests, and the T020/T030 deterministic fixture | Passed locally; T030 completed run, evidence bundle, and replay executed |
+| FR-005–FR-007 / SC-004 | T010 domain/graph tests followed by T020 deterministic execution and worktree fixtures | Passed locally through T030 final evidence; required remote CI passed on PR #26 |
+| FR-008–FR-010 / SC-005 | T010 lease/session generation tests followed by T030 restart, late-result, bounded retry, and operator-control fixtures | Passed locally; real killed-child/restart, no dangling lease, stale rejection, and bounded attempts executed |
+| FR-011–FR-013 / SC-006–SC-007 | Candidate mismatch, independent review, immutable evidence, and hash replay | Passed locally in Rust and independent Python schema/event/artifact replay; required remote CI passed on PR #26 |
+| FR-014–FR-015 / SC-009 | Canonical trajectory and credential-canary security tests | T020/T030 trajectory, evidence, redaction, path, CLI, and event checks passed locally; optimizer-input coverage pending T040.2 |
 | FR-016–FR-019 / SC-008 | Immutable registry, adapter rejection, held-out evaluation, and rollback fixtures | Pending T040 |
 | FR-020–FR-021 / SC-010 | Required pull request checks and repeated release build with failed-gate rehearsal | Passed; see `evidence.md` T002/T003 sections and linked runs |
 

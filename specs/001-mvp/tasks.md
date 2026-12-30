@@ -3,7 +3,7 @@
 **Feature**: `001-mvp`
 **Input**: `spec.md`, `research.md`, `data-model.md`, `architecture.yaml`, `contracts/`, `plan.md`
 **Source of process**: `docs/sdd.md`
-**Status**: Active; T000–T003, T010, and T020 complete, T030 is next; T020 evidence-only follow-up CI pending
+**Status**: T030 and T915–T921 complete; issue #10 acceptance and PR #26 implementation CI passed; T040 is next, T900 remains pending
 
 Every task has stable FR/SC references, exact write territory, dependencies, tests, acceptance, and an
 owner role. `[P]` marks disjoint work that can run in parallel after its dependencies complete.
@@ -390,42 +390,91 @@ provider produces a candidate, canonical trajectory, independent checks/review, 
   - **Evidence**: Passed; see `evidence.md` T020 clean export and PR #25 run 52500943469; evidence-only
     follow-up remains subject to the same required workflow
 
-- [ ] T030.2 Implement SHA-pinned independent verification and immutable evidence
-  - **FR**: FR-011, FR-012, FR-013
-  - **SC**: SC-006, SC-007
-  - **Input**: T020 candidate and trajectory, evaluator-pack and event contracts
-  - **Paths**: `crates/evaluator/`, `crates/coordinator/`, `crates/storage/`, `verification-packs/`,
-    verification and evidence tests
+- [x] T030.0 Finalize recovery, evaluator, and immutable evidence design
+  - **FR**: FR-008, FR-009, FR-010, FR-011, FR-012, FR-013
+  - **SC**: SC-005, SC-006, SC-007
+  - **Input**: Issue #10, T020 execution handoff, Constitution I–IV and VI–VIII
+  - **Paths**: `specs/001-mvp/spec.md`, `research.md`, `data-model.md`, `plan.md`, `tasks.md`,
+    `architecture.yaml`, `contracts/evidence-bundle.v1.json`, `contracts/README.md`,
+    `decisions/ADR-003.md`, `verification-packs/fixture-checks.json`, `scripts/validate_sdd.py`,
+    SDD regression tests
   - **Depends on**: T020
-  - **Tests**: Candidate mismatch, stale result reuse, independent rejection, hash replay, immutable
-    evidence mutation attempt
-  - **Acceptance**: Review, checks, evaluator results, and evidence pin one candidate; failed gates
-    block acceptance and the complete fixture run reproduces stored hashes
-  - **Owner**: Implementer
-  - **Evidence**: Pending
+  - **Tests**: `./scripts/validate-sdd`; positive/negative evidence examples; manifest architecture and
+    FR/SC traceability; pack schema/sync tests
+  - **Acceptance**: Resumable recovery, generation/lease integrity, operator control, fixed evaluator
+    commands, candidate pinning, write-once/event-anchored evidence, replay, compatibility, and rollback
+    are explicit before runtime implementation; existing execute and migration contracts remain stable
+  - **Owner**: Architect
+  - **Evidence**: Passed design gate; `./scripts/validate-sdd` accepted 14 contracts, architecture, required artifacts, and FR/SC traceability. Semantic pack/source hash and runtime behavior tests intentionally remain T030.2 pre-implementation failures
 
-**Checkpoint**: US1 passes only when SC-004, SC-006, and SC-007 have executed evidence. T030.2 and
-T030.1 together preserve the original T030 scope and both depend on T020.
+- [x] T030.2 Implement SHA-pinned independent verification and immutable evidence
+  - **FR**: FR-011, FR-012, FR-013, FR-015
+  - **SC**: SC-004, SC-006, SC-007, SC-009
+  - **Input**: T030.0 design, T020 candidate/trajectory handoff, evaluator-pack and event contracts
+  - **Paths**: `crates/evaluator/`, `crates/coordinator/`, `crates/storage/`, `crates/providers/`,
+    `crates/api/`, `crates/cli/`, `verification-packs/`, verification/evidence/CLI tests,
+    `scripts/validate_local_execution.py`, `scripts/validate_verification.py`
+  - **Depends on**: T030.0
+  - **Tests**: Expected pre-implementation failure; actual and stale candidate mismatch, rejected review,
+    failed check, pack/source hash drift, bounded process failure, missing/malformed artifacts, immutable
+    evidence mutation, prepared-file restart, raw-event verification, full hash/decision replay, canary
+    scan, and successful/failed `sintera run` exit semantics
+  - **Acceptance**: Review, checks, evaluator, recovery references, and evidence pin one candidate; only
+    passed deterministic checks plus approved distinct review complete a run; failed gates persist failed
+    evidence and block acceptance; replay reproduces every declared hash and terminal decision; execute
+    remains in `verifying`
+  - **Owner**: Implementer
+  - **Evidence**: Passed locally; see `evidence.md` T030 verification, prepared-file recovery, immutability,
+    Python schema/event/hash replay, and CLI results. Remote CI passed; see T030.3
+
+**Checkpoint**: US1 has executed local SC-004, SC-006, and SC-007 evidence. T030.2 and T030.1 together
+preserve the original T030 scope; final clean-export and required remote checks remain T030.3.
 
 ## Phase 4: User Story 2 — Recover interrupted execution (P2)
 
 **Independent Test**: Kill a worker after its durable claim, restart, submit a late result, and verify
 bounded requeue with no dangling active lease or stale candidate mutation.
 
-- [ ] T030.1 Implement durable recovery and operator control
+- [x] T030.1 Implement durable recovery and operator control
   - **FR**: FR-008, FR-009, FR-010
   - **SC**: SC-005
-  - **Input**: T020 execution, lease/session states, and recovery budgets
-  - **Paths**: `crates/coordinator/`, `crates/runner/`, `crates/storage/`, recovery/integration tests
-  - **Depends on**: T020
-  - **Tests**: Worker kill before/after heartbeat, coordinator restart, stale heartbeat, late result,
-    exhausted budget, pause/resume/cancel during active execution
-  - **Acceptance**: Stale sessions are retired, eligible tasks requeue within budget, late results are
-    rejected, cancellation terminates children and releases leases, and no dangling claim remains
+  - **Input**: T030.0 design, T020 execution, lease/session states, and recovery budgets
+  - **Paths**: `crates/domain/`, `crates/coordinator/`, `crates/runner/`, `crates/storage/`,
+    recovery/storage/integration tests
+  - **Depends on**: T030.0
+  - **Tests**: Expected pre-implementation failure; real killed fixture child before/after heartbeat,
+    expired starting/active sessions, coordinator restart at each recovery step, stale heartbeat and late
+    result before/after replacement claim, bounded retry exhaustion with persisted failure, pause blocking
+    claims, resume reconciliation, cancellation with process reaping, active-lease and dangling-success
+    storage rejection, idempotency, and snapshot/replay equality
+  - **Acceptance**: Stale sessions are retired before requeue, eligible tasks receive bounded new claims,
+    late results are audit-rejected without state mutation, cancellation terminates children and releases
+    leases, and no recovered or cancelled task retains an active dangling lease
   - **Owner**: Implementer
-  - **Evidence**: Pending
+  - **Evidence**: Passed locally; see `evidence.md` T030 real killed-child restart, bounded recovery,
+    late-generation, pause/resume/cancel, storage guard, and replay results. Remote CI passed; see T030.3
 
-**Checkpoint**: SC-005 recovery evidence passes independently. T040 depends on both T030.1 and T030.2.
+**Checkpoint**: SC-005 recovery evidence passes locally. T040 depends on both T030.1 and T030.2 and remains
+pending; no future checklist item is marked complete by T030.
+
+- [x] T030.3 Verify T030 and record executed evidence
+  - **FR**: FR-008, FR-009, FR-010, FR-011, FR-012, FR-013, FR-015, FR-020
+  - **SC**: SC-004, SC-005, SC-006, SC-007, SC-009
+  - **Input**: T030.1 and T030.2 implementations and every issue #10 acceptance criterion
+  - **Paths**: `specs/001-mvp/evidence.md`, `specs/001-mvp/checklists/`, `specs/001-mvp/tasks.md`,
+    `specs/001-mvp/spec.md`, `specs/001-mvp/plan.md`, `specs/001-mvp/quickstart.md`, `README.md`,
+    `docs/ci.md`
+  - **Depends on**: T030.1, T030.2
+  - **Tests**: Full locked Rust format/check/Clippy/test set, all Python/SDD/workflow/pack-sync gates,
+    actual execution and verification helpers, clean staged export and release dry run, diff review,
+    scoped Converge, and final pull request CI
+  - **Acceptance**: Each issue #10 criterion has executed local evidence and final required remote checks;
+    no unrun gate, arbitrary evaluator capability, SkillOpt completion, or independent final MVP verdict
+    is claimed
+  - **Owner**: Verifier
+  - **Evidence**: Passed; see `evidence.md` T030 local, clean-export, scoped Converge/review, and PR #26
+    implementation run 52795589970 with all four required checks green. The evidence-only commit is
+    validated by the same required workflow at the PR
 
 ## Phase 5: User Story 3 — Validate and promote a skill candidate (P3)
 
@@ -497,18 +546,18 @@ adapter and held-out evidence, not static schema validation alone.
 | FR-001 | SC-001 | T000.1–T000.2, T000.5 | Version, integration status, clean bootstrap | Passed; see `evidence.md` |
 | FR-002 | SC-001, SC-002 | T000.6–T000.9 | Required paths and negative validation tests | Passed; see `evidence.md` |
 | FR-003 | SC-003 | T000.3–T000.4, T000.6–T000.9 | FR/SC cross-artifact comparison and review | Passed; see `evidence.md` |
-| FR-004 | SC-004 | T000.10, T001 | Manifest imports, `cargo check --workspace`, and T020 deterministic fixture | T001 workspace and T020 local execution/trajectory passed; final SC-004 evidence pending T030.2 |
-| FR-005 | SC-004 | T010, T020 | Deterministic end-to-end fixture | T020 local execution and candidate passed; final evidence pending T030.2 |
-| FR-006 | SC-004 | T010, T020 | Cycle, duplicate, dependency, and concurrency tests | T010 graph and T020 dependency-release checks passed; final evidence pending T030.2 |
+| FR-004 | SC-004 | T000.10, T001 | Manifest imports, `cargo check --workspace`, and T020/T030 deterministic fixture | Passed locally through completed run and immutable evidence; see `evidence.md` T030 |
+| FR-005 | SC-004 | T010, T020 | Deterministic end-to-end fixture | Passed locally; candidate and final evidence verified by T030 |
+| FR-006 | SC-004 | T010, T020 | Cycle, duplicate, dependency, and concurrency tests | Passed locally; T030 requires the complete succeeded graph and replay |
 | FR-007 | SC-004, SC-009 | T020 | Worktree isolation and provider/harness contract tests | Passed locally; see `evidence.md` T020 and T911/T913 |
-| FR-008 | SC-005 | T010, T020, T030.1 | Lease generation and heartbeat tests | T010/T020 local transitions and heartbeats passed; recovery evidence pending T030.1 |
-| FR-009 | SC-005 | T030.1 | Killed-worker and restart fixture | Pending |
-| FR-010 | SC-005 | T030.1 | Pause/resume/cancel integration fixture | Pending |
-| FR-011 | SC-006 | T030.2 | Candidate mismatch and stale-result rejection | Pending |
-| FR-012 | SC-006, SC-008 | T030.2, T040.3 | Executor cannot override independent rejection | Pending |
-| FR-013 | SC-007 | T030.2 | Immutable evidence and full hash replay | Pending |
-| FR-014 | SC-004, SC-007 | T020, T040.2 | Canonical trajectory schema and replay tests | T020 generated schema/hash evidence passed; full evidence replay pending T030.2 and optimizer replay T040.2 |
-| FR-015 | SC-009 | T020, T040.2 | Credential canary and denied-path tests | T020 local persistence/path/CLI canary checks passed; optimizer input pending T040.2 |
+| FR-008 | SC-005 | T010, T020, T030.1 | Lease generation, heartbeat, restart, and guarded result tests | Passed locally; T030 killed-worker/replacement and storage integrity evidence |
+| FR-009 | SC-005 | T030.1 | Killed-worker and restart fixture | Passed locally; no dangling lease and bounded attempts |
+| FR-010 | SC-005 | T030.1 | Pause/resume/cancel integration fixture | Passed locally, including real child termination and durable guards |
+| FR-011 | SC-006 | T030.2 | Candidate mismatch and stale-result rejection | Passed locally for checks, review, trajectories, evidence, and terminal events |
+| FR-012 | SC-006, SC-008 | T030.2, T040.3 | Executor cannot override independent rejection | T030 passed locally; SkillOpt promotion remains pending T040.3 |
+| FR-013 | SC-007 | T030.2 | Immutable evidence and full hash replay | Passed locally; independent Python and Rust replay |
+| FR-014 | SC-004, SC-007 | T020, T040.2 | Canonical trajectory schema and replay tests | T020/T030 generated schema/hash/evidence replay passed locally; optimizer replay pending T040.2 |
+| FR-015 | SC-009 | T020, T040.2 | Credential canary and denied-path tests | T020/T030 local persistence/path/CLI/evidence canary checks passed; optimizer input pending T040.2 |
 | FR-016 | SC-008 | T040.1 | Immutable version and current-pointer tests | Pending |
 | FR-017 | SC-008 | T040.2 | Malformed, unknown, oversized, traversal, and timeout fixtures | Pending |
 | FR-018 | SC-008 | T040.3 | Baseline and held-out improving/regressed fixtures | Pending |
@@ -523,7 +572,8 @@ T000.1 -> T000.2 -> T000.3/T000.4/T000.5
 T000.3 + T000.4 -> T000.6 -> T000.7 -> T000.8 -> T000.9
 T000.6 + T000.7 -> T000.10
 all T000 subtasks -> T000.11 -> T001 -> T002 -> T003
-T001 -> T010 -> T020 -> T030.1 + T030.2
+T001 -> T010 -> T020 -> T030.0 -> T030.1 + T030.2
+T030.1 + T030.2 -> T030.3
 T030.1 + T030.2 -> T040.1 -> T040.2 -> T040.3
 T003 + T030.1 + T030.2 + T040.3 -> T900
 ```
@@ -553,3 +603,16 @@ by this plan.
 - [x] T912 CRITICAL Terminate surviving provider descendants before joining output readers after leader exit per Constitution VI and T020.4 (partial)
 - [x] T913 CRITICAL Prove canonical root containment before creating worktree or artifact directories per Constitution III and FR-007 (contradicts)
 - [x] T914 CRITICAL Reject credential-bearing canonical paths before persistence or CLI logging per Constitution III and FR-015 (partial)
+
+## Phase 9: Convergence
+
+- [x] T915 CRITICAL Require candidate-pinned passed checks and approved review in the terminal evidence event before persisting Run.completed per Constitution IV and FR-011–FR-013 (contradicts)
+- [x] T916 Reject task activation and session heartbeat while a Run is cancelling or terminal at the durable storage boundary per FR-010 (partial)
+- [x] T917 Require same-event task success when persisting AgentSession.completed so completion cannot dangle without its result and lease cleanup per FR-008 and data-model.md Submit result (partial)
+- [x] T918 Reject explicit-null trajectory tool_call_id at the independent evidence parser per trajectory.v1 and FR-011/FR-013 (partial)
+
+## Phase 10: Convergence
+
+- [x] T919 Reconcile and terminate every sibling session and lease before committing recovery-budget exhaustion as Run.failed per FR-009 and Constitution VI (partial)
+- [x] T920 Reject lease-only renewal while a Run is cancelling or terminal to complete the T916 durable heartbeat guard per FR-010 (partial)
+- [x] T921 Reject unknown fields in evaluator identity during evidence deserialization and replay per evidence-bundle.v1 and FR-013 (partial)

@@ -473,7 +473,7 @@ fn session_edge_allowed(from: AgentSessionState, to: AgentSessionState) -> bool 
     use AgentSessionState::{Active, Completed, Failed, Retired, Stale, Starting, Terminating};
     matches!(
         (from, to),
-        (Starting, Active | Failed)
+        (Starting, Active | Failed | Stale)
             | (Active, Completed | Stale | Terminating | Failed)
             | (Stale, Retired)
             | (Terminating, Retired | Completed)
