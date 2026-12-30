@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:provider-response:v1",
+  "title": "Sintera Provider Response 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "messages", "writes", "review"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "messages": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["role", "content"],
+        "properties": {
+          "role": {"enum": ["assistant", "tool"]},
+          "content": {"type": "string", "maxLength": 65536},
+          "tool_call_id": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "writes": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "content"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1, "maxLength": 512},
+          "content": {"type": "string", "maxLength": 262144}
+        }
+      }
+    },
+    "review": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["decision", "summary"],
+      "properties": {
+        "decision": {"enum": ["approved", "changes_requested"]},
+        "summary": {"type": "string", "minLength": 1, "maxLength": 65536}
+      }
+    }
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "messages": [{"role": "assistant", "content": "Updated the fixture."}],
+    "writes": [{"path": "FIXTURE.md", "content": "Fixture request: Fix the fixture test\n"}],
+    "review": null
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera versioned provider adapter",
+    "consumers": ["Sintera structured harness", "Sintera runner normalizer"],
+    "compatibility": "Only exact version 1.0 is accepted. Unknown versions, additional fields, oversized output, and role-inappropriate payloads fail closed.",
+    "hashRule": "Responses are transient untrusted input. Sintera redacts and normalizes them before computing trajectory.v1 content_hash.",
+    "invalidExamples": [{"schema_version": "2.0", "messages": [], "writes": [{"path": "../escape", "content": "denied"}], "review": null}]
+  }
+}

@@ -25,6 +25,8 @@ JSON_CONTRACTS = (
     "lease.v1.json",
     "events.v1.json",
     "trajectory.v1.json",
+    "provider-request.v1.json",
+    "provider-response.v1.json",
     "skill-manifest.v1.json",
     "skillopt-input.v1.json",
     "skillopt-output.v1.json",
@@ -33,6 +35,7 @@ JSON_CONTRACTS = (
 OTHER_CONTRACTS = ("http.yaml", "cli.yaml")
 REQUIRED_CONTRACTS = JSON_CONTRACTS + OTHER_CONTRACTS
 REQUIRED_CLI_COMMANDS = {
+    "execute",
     "run",
     "status",
     "pause",
@@ -80,6 +83,7 @@ REQUIRED_FILES = frozenset(
         f"{FEATURE_ROOT}/checklists/security.md",
         f"{FEATURE_ROOT}/checklists/evaluation.md",
         f"{FEATURE_ROOT}/decisions/ADR-001.md",
+        f"{FEATURE_ROOT}/decisions/ADR-002.md",
     )
 )
 REQUIRED_FILES |= {CONTRACT_ROOT / name for name in REQUIRED_CONTRACTS}

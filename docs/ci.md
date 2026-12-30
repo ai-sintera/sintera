@@ -11,7 +11,7 @@ workflow changes no runtime behavior and needs no provider credentials.
 
 | Job | GitHub check | Commands and behavior |
 |---|---|---|
-| `rust` | `Rust quality and tests` | Installs Rust 1.101.0, restores Cargo caches, runs `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, and `cargo test --workspace --all-features --locked`. |
+| `rust` | `Rust quality and tests` | Installs Rust 1.101.0 plus pinned uv/Python, restores Cargo caches, runs `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, and `cargo test --workspace --all-features --locked`. It then builds the CLI and executes `scripts/validate_local_execution.py`, which validates the actual run and three generated trajectories against their JSON Schemas, independently recomputes SHA-256, and scans for a credential canary. |
 | `sdd` | `SDD contracts and architecture` | Installs uv 0.13.15 and Python 3.11.14, runs `uv lock --check`, `./scripts/validate-sdd`, and `uv run --frozen --group sdd python -I -m unittest discover -s tests -v`. The validator covers contracts, examples, the architecture manifest, and FR/SC traceability. |
 | `required` | `Required PR checks` | Runs after both dependencies for every result. It succeeds only when both results are exactly `success`; `failure`, `cancelled`, and `skipped` fail closed. |
 
@@ -65,6 +65,8 @@ rustup show active-toolchain
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-features --locked
+cargo build -p sintera-cli --locked
+uv run --frozen --group sdd python -I scripts/validate_local_execution.py --binary target/debug/sintera
 
 uv lock --check
 ./scripts/validate-sdd

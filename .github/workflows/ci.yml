@@ -33,6 +33,16 @@ jobs:
           rustc --version
           cargo --version
 
+      - name: Install pinned uv and Python for runtime contract validation
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.15"
+          python-version: "3.11.14"
+          require-checksums: "true"
+          checksum: "0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab"
+          enable-cache: "true"
+          cache-dependency-glob: uv.lock
+
       - name: Cache Cargo dependencies and build output
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -99,6 +109,11 @@ jobs:
         id: propagate_test_result
         if: ${{ steps.cargo_test.outcome != '' && steps.cargo_test.outcome != 'success' }}
         run: exit 1
+
+      - name: Validate generated runtime contracts
+        run: |
+          cargo build -p sintera-cli --locked
+          uv run --frozen --group sdd python -I scripts/validate_local_execution.py --binary target/debug/sintera
 
   sdd:
     name: SDD contracts and architecture

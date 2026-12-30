@@ -1,6 +1,6 @@
 # Data Model: Sintera MVP
 
-**Status**: T010 implements Run, Task, AgentSession, Lease, events, and replay; Skill and Experiment behavior remains assigned to T040
+**Status**: T010 implements Run, Task, AgentSession, Lease, events, and replay; T020 adds local execution orchestration without a storage migration; Skill and Experiment behavior remains assigned to T040
 
 ## Identity and common rules
 
@@ -142,6 +142,15 @@ separate evidence, not a valid substitution.
 | Record check/review | Evidence entry tied to candidate | Check/review ID plus candidate |
 | Promote or roll back | Skill pointer, version state, gate decision, event | Experiment or decision ID |
 
+T020 computes `Run.worktree_path` before the initial Run projection and never changes it afterward.
+`AgentSession.process_id` is likewise fixed before its initial projection. Each claim persists the Task,
+AgentSession, and Lease with the same generation; heartbeat and lease renewal share one event transaction;
+successful output persists Task completion and lease release together. After the worker's Git commit,
+`Run.begin_verification` pins `Run.candidate_revision`; planner and worker trajectory finalization uses
+that same value. `Run.finished_at` remains null in T020's `verifying` outcome. Provider timeouts are
+execution failures and no late process output is accepted. Canonical trajectories are filesystem artifacts,
+not additional SQLite projections, so migration version 1 remains unchanged.
+
 ## Initial error codes
 
 | Code | Trigger | Recovery |
@@ -157,4 +166,5 @@ separate evidence, not a valid substitution.
 | `recovery_budget_exhausted` | Another retry would exceed budget | Fail and inspect prior attempts |
 | `candidate_revision_mismatch` | Evidence belongs to another candidate | Recompute against the pinned candidate |
 | `process_timeout` | Provider, evaluator, or optimizer exceeds its limit | Terminate and apply task-specific retry policy |
+| `execution_failed` | Provider exits unsuccessfully or local execution cannot finish | Preserve the failed run and released lease; inspect diagnostics |
 | `promotion_gate_failed` | Baseline, held-out, security, or quality gate fails | Reject candidate; retain current version |

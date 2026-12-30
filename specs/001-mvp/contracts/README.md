@@ -11,6 +11,8 @@ schemas, not merely sample payloads. `http.yaml` is OpenAPI 3.1 and `cli.yaml` i
 | `lease.v1.json` | Coordinator | Runner and recovery worker |
 | `events.v1.json` | Control plane | Projections and audit export |
 | `trajectory.v1.json` | Runner normalizer | Evidence store and optimization staging |
+| `provider-request.v1.json` | Structured harness | Deterministic fixture and trusted provider process adapter |
+| `provider-response.v1.json` | Versioned provider adapter | Structured harness and runner normalizer |
 | `skill-manifest.v1.json` | Skill Registry | Runner, optimizer adapter, CLI |
 | `skillopt-input.v1.json` | Skills coordinator | Version-pinned SkillOpt process |
 | `skillopt-output.v1.json` | SkillOpt process | Skills coordinator and independent evaluator |

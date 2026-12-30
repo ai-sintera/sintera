@@ -1,13 +1,15 @@
 # Evidence: Sintera MVP
 
-**Scope**: Executed T000 workflow bootstrap/validation, T001 Rust workspace, T002 pull request CI, T003 release rehearsal, and T010 domain/durable-state checks
+**Scope**: Executed T000 workflow bootstrap/validation, T001 Rust workspace, T002 pull request CI, T003 release rehearsal, T010 domain/durable-state checks, and T020 local execution/security fixtures
 **Verification date**: 2026-12-29
 
 T001 adds executed compiler, workspace build, and compile-only smoke-test evidence. T002 adds live PR
 checks, and T003 adds local plus two remote release rehearsals. T010 adds deterministic four-entity
 transitions, dependency graphs, SQLite migration/transaction/idempotency checks, and verified restart
-replay. Agent execution, recovery orchestration, and benchmark evidence remains pending in `tasks.md`;
-production registry publication and public rollback were not executed.
+replay. T020 adds deterministic local execution, isolated worktrees, versioned providers/harnesses,
+heartbeats, canonical redacted trajectories, and actual generated-schema verification. Recovery
+orchestration, final independent verification/evidence, and benchmark evidence remains pending in
+`tasks.md`; production registry publication and public rollback were not executed.
 
 ## Build and toolchain
 
@@ -359,6 +361,107 @@ production registry publication and public rollback were not executed.
   with `mergeStateStatus: CLEAN`. Merge was not performed. The subsequent evidence-only commit remains
   subject to the same required workflow and is reported separately rather than assumed successful.
 
+## T020 isolated local execution and canonical trajectories
+
+### Test-first and implementation acceptance
+
+- **Contract test-first commands**: `./scripts/validate-sdd` and full Python `unittest` discovery after
+  adding the provider/CLI contracts but before validator support.
+- **Result**: Expected failures named the undeclared provider contract paths, missing required `execute`
+  handling, and the new schemas' example defects. After the validator constants and fixtures were
+  corrected, SDD validation accepted 13 contracts and 38/38 Python tests passed. The schemas themselves
+  were not changed to weaken validation.
+
+- **Execution test-first commands**: `cargo test -p sintera-worktree -p sintera-providers -p
+  sintera-harnesses --all-targets`; `cargo test -p sintera-runner --all-targets`; and `cargo test -p
+  sintera-cli --all-targets` before their implementations.
+- **Result**: Expected failures. Worktree/provider/harness imports were unresolved; the provider test also
+  required the new stable `execution_failed` code. Runner imports were unresolved, and the empty CLI
+  returned zero without `--wait` and emitted no JSON. Final targeted suites passed: worktree 5/5,
+  providers 6/6, harnesses 2/2, runner 6/6, and CLI 3/3.
+
+- **Deterministic fixture**: `cargo build -p sintera-cli --locked && uv run --frozen --group sdd python
+  -I scripts/validate_local_execution.py --binary target/debug/sintera`.
+- **Result**: Passed. The helper ran `sintera execute --repository <new-temporary-repository> --brief
+  <brief> --wait`; validated actual stdout against `run.v1.json`; validated all three generated documents
+  against `trajectory.v1.json` with format checking; independently recomputed every trajectory
+  `content_hash` and patch SHA-256; checked full base/candidate Git identity; and verified the `verifying`
+  state with null `finished_at`. No provider credential or external provider service was used.
+
+- **Worktree and process security**: Rust integration tests covered absolute, parent, final-symlink, and
+  parent-symlink writes; `.git` gitdir redirection; symlinked worktree/artifact roots; deterministic
+  candidate commit and explicit cleanup; sanitized provider environment; malformed, unknown-version,
+  oversized, and nonzero process output; monotonic timeout; and process-group termination.
+- **Result**: Passed. The pre-fix `.git` write succeeded, proving the regression was live; it now fails
+  with `policy_denied` before changing the gitfile or commit path. A provider descendant delayed reader
+  join by 2.00 seconds after leader exit before the fix; the fixed adapter kills the remaining process
+  group before joining readers and the regression completes within the bounded test. Final timeout and
+  early-exit regressions each passed 20/20 repeated runs after the `/proc` observation was made a bounded
+  poll rather than a potentially flaky single read. Existing-root symlink
+  fixtures proved outside directories were created before the fix and are not created now.
+
+- **Durable orchestration and privacy**: Runner tests cover admission, graph admission order, atomic
+  dependency release, leased/running/succeeded tasks, initial and periodic heartbeat plus lease renewal,
+  completed sessions, released leases, candidate pinning, snapshot/replay equality, content-hash mutation,
+  path-escape failure propagation, and credential canaries in provider messages, writes, and review data.
+- **Result**: Passed. All three role trajectories pin the worker's candidate, and the run never transitions
+  to `completed`. Canary scans cover SQLite, candidate content, patch, trajectory JSON, and CLI output.
+  Credential-bearing repository, run, and provider identity values are rejected before `.sintera`
+  creation; the error itself contains no canary. A slow-provider test proves additional durable heartbeat
+  events relative to the baseline. T030.1 restart/stale-result recovery remains unexecuted.
+
+### Full local gates and scoped convergence
+
+- **Commands**: `cargo fmt --all --check`; `cargo clippy --workspace --all-targets --all-features --locked
+  -- -D warnings`; `cargo test --workspace --all-features --locked`; `cargo check --workspace --locked`.
+- **Result**: All passed on Rust 1.101.0. The final workspace suite passed 68/68 tests across 31 suites;
+  formatting, Clippy, and locked compilation were clean.
+
+- **Commands**: Full Python `unittest` discovery; `./scripts/validate-sdd`; `uv lock --check`; Python
+  `py_compile`; actionlint 1.7.12 on both workflows; `specify integration status`; all three template
+  resolutions; `git diff --check`.
+- **Result**: All passed. Python passed 38/38 tests; SDD validated 13 contracts, architecture, required
+  artifacts, and FR/SC traceability. Integration status was `OK`, every override resolved, both workflows
+  passed actionlint, and no whitespace errors were reported.
+
+- **Supply chain and packaging boundary**: `cargo metadata --locked` and `cargo tree --workspace --locked`
+  found 38 registry packages with recognized licenses and no new external version beyond the previously
+  locked libc 0.2.192, now declared directly by provider/worktree. All eleven workspace crates have
+  versioned path dependencies. A direct `cargo publish --workspace --dry-run --locked` on the dirty working
+  checkout correctly refused uncommitted files and is not counted as packaging evidence; clean-export
+  packaging is recorded below only after execution.
+- **Scoped Converge**: The first pass appended T911–T914 for gitdir redirection, early-exit descendants,
+  pre-creation containment, and credential-bearing paths. Every defect was reproduced before its fix. The
+  follow-up pass rechecked T020 and T911–T914, returned zero findings, and left `tasks.md` unchanged. A
+  separate broad read-only reviewer was stopped after exceeding the review window and did not issue a
+  complete verdict; no independent final acceptance is inferred.
+
+### Clean staged-export verification
+
+- **Command**: Exported the complete staged index into the new empty directory
+  `/var/lib/bb/projects/ai-sintera/.t020-final.nazoIi`, initialized a local clean Git commit there, then
+  ran Rust format/Clippy/test/check/build, locked uv sync with Python 3.11.14, SDD validation, all Python
+  tests, the generated runtime schema/hash fixture, Spec Kit integration/templates, `cargo publish
+  --workspace --dry-run --locked`, and `git diff --check`.
+- **Result**: Passed without the working-tree target or virtual environment. Rust passed 68/68 tests,
+  Python 38/38, all 13 contracts and architecture validated, actual generated documents/hashes passed,
+  integration was `OK`, all overrides resolved, and all eleven workspace crates packaged and verified.
+  Every registry upload was aborted by dry run as expected; no release or registry mutation occurred.
+- **Retry note**: An earlier export on `/tmp` failed during Rust linking with `No space left on device`.
+  Only the agent-created temporary exports were removed; the complete final rerun on the main disk passed.
+  This infrastructure retry is not counted as a code defect or a successful result by itself.
+
+### Remote pull request checks
+
+- **Implementation PR**: [#25](https://github.com/ai-sintera/sintera/pull/25), commit
+  `d661336f6e77bc876652749cc5528208695045a6`, [run
+  52500943469](https://github.com/ai-sintera/sintera/actions/runs/52500943469).
+- **Result**: Passed, 4/4 checks: `Rust quality and tests`, `SDD contracts and architecture`,
+  `Workspace test results`, and `Required PR checks`. The Rust job's `Validate generated runtime
+  contracts` step succeeded on the hosted runner. GitHub reported the non-draft PR as mergeable with
+  `mergeStateStatus: CLEAN`, and the active `main` ruleset still requires `Required PR checks`. Merge was
+  not performed. The evidence-only follow-up is subject to a new required run and is not presumed green.
+
 ## Defects found and corrected during verification
 
 1. The first implementation run exposed a `TypeError` in required-file collection construction and a
@@ -393,18 +496,33 @@ production registry publication and public rollback were not executed.
    release, and duplicate validation preceding idempotent return. These were reproduced before their
    fixes and now pass. Release dry run also exposed a missing dependency version and package-external
    migration; both were corrected, and all eight crates subsequently packaged and verified.
+10. T020 initially omitted newly declared provider contracts from the validator and used an overlong
+    revision plus a schema-valid invalid example. Regression tests failed as intended; validator coverage
+    and fixtures were corrected without weakening any schema.
+11. The first runner implementation persisted only the current task, losing same-event dependency release;
+    the next claim then rejected `pending -> leased`. Complete graph projections now accompany every task
+    mutation, and successful replay matches the snapshot. The failure fixture's expectation was corrected
+    to the documented `blocked` descendant state.
+12. Independent Python schema validation caught `tool_call_id: null` where trajectory.v1 requires omission
+    or a string. Optional serialization and explicit-null rejection were corrected and the actual fixture
+    passed. Strict Clippy also corrected test-fixture process reaping and lint defects.
+13. T020 Converge reproduced four critical security/lifetime defects: `.git` redirection, early-exit
+    descendants holding pipes, directory creation before root containment, and credential-bearing paths.
+    T911–T914 record their fixes and passing regressions; the follow-up Converge found no remaining scoped
+    gaps. One early-exit test initially read `/proc` too quickly during stress repetition; a bounded poll
+    replaced the single read, then both final process regressions passed 20/20 repetitions.
 
 ## Known limitations
 
-- At the T000 checkpoint no Rust workspace existed, so its evidence correctly excluded Cargo checks.
-  T001 supplied workspace build and compile-only smoke-test evidence, and T003 packaged that CLI. T010
-  now implements the four domain entities and durable event/projection storage, but no agent runtime
-  command, provider adapter, optimizer, or production database has been introduced.
-- The remaining six non-domain/storage crates still have compile-only smoke tests. Runtime integration,
-  deterministic agent execution, schema-valid trajectory generation, security boundaries, killed-worker
-  recovery orchestration, candidate evidence replay, and held-out SkillOpt evaluation were not run and
-  remain assigned to later tasks. T010 verifies domain and event-log replay only; it does not satisfy
-  end-to-end SC-004 through SC-009. T003 satisfies only the SC-010 release rehearsal.
+- T010 implements the four domain entities and durable event/projection storage. T020 now adds the
+  deterministic in-process provider, a bounded trusted process adapter, structured local execution,
+  guarded worktrees, and canonical trajectory filesystem artifacts. It introduces no production network
+  provider, freehand harness, or production database service.
+- T020 intentionally stops `execute` in `verifying`. It does not produce the final immutable evidence
+  bundle, run deterministic evaluator packs, perform killed-worker/restart recovery, accept late-result
+  policy transitions, or execute held-out SkillOpt evaluation. Those remain assigned to T030/T040. T020
+  supplies only the execution/trajectory portion of SC-004 and the local trajectory/log portion of
+  SC-009; final SC-004 evidence and optimizer-input coverage are not claimed.
 - Static schema and architecture validation does not prove runtime behavior.
 - The T000 clean export test used the staged Git index and a new empty directory, not a second
   networked clone. The pinned Spec Kit installation itself was tested from its official remote source.
@@ -417,14 +535,15 @@ production registry publication and public rollback were not executed.
 - No production GitHub release, crates.io upload, registry failure, or public rollback was executed.
   Dry runs and rehearsal runs do not prove the configured registry credential or production recovery.
   Rollback documentation was inspected, and local checksum restoration mechanics were executed.
-- An independent reviewer verdict for T000, T001, T002, T003, T010, or the complete MVP has not been
-  issued; this evidence is an implementing-agent self-check. Any scoped read-only review is not a
+- An independent reviewer verdict for T000, T001, T002, T003, T010, T020, or the complete MVP has not been
+  issued; this evidence is an implementing-agent self-check. T020's scoped Converge completed, but the
+  separate broad reviewer was stopped without a complete report. Any scoped read-only review is not a
   substitute for the final independent MVP verdict.
 
 ## Reviewer decision
 
-- **Verdict**: T000, T001, T002, T003, and T010 acceptance checks passed. PR #24's implementation CI
-  passed 4/4 and is recorded above; its evidence-only follow-up is subject to the same required workflow.
-  No independent final verdict has been issued, and the MVP remains active and incomplete.
+- **Verdict**: T000, T001, T002, T003, T010, and T020 acceptance checks passed. PR #25's implementation
+  CI passed 4/4 and is recorded above; its evidence-only follow-up remains subject to the same required
+  workflow. No independent final verdict has been issued, and the MVP remains active and incomplete.
 - **Reviewer**: Implementing agent, self-check only
 - **Timestamp**: 2026-12-29 (UTC)

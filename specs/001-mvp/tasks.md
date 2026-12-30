@@ -3,7 +3,7 @@
 **Feature**: `001-mvp`
 **Input**: `spec.md`, `research.md`, `data-model.md`, `architecture.yaml`, `contracts/`, `plan.md`
 **Source of process**: `docs/sdd.md`
-**Status**: Active; T000–T003 and T010 complete, later runtime tasks pending
+**Status**: Active; T000–T003, T010, and T020 complete, T030 is next; T020 evidence-only follow-up CI pending
 
 Every task has stable FR/SC references, exact write territory, dependencies, tests, acceptance, and an
 owner role. `[P]` marks disjoint work that can run in parallel after its dependencies complete.
@@ -257,19 +257,138 @@ provider produces a candidate, canonical trajectory, independent checks/review, 
   - **Evidence**: Passed; see `evidence.md` T010 local and clean-export results. Remote PR CI is recorded
     separately after execution; this task does not claim end-to-end SC-004/SC-005 completion
 
-- [ ] T020 Implement isolated local execution and canonical trajectories
+- [x] T020 Implement isolated local execution and canonical trajectories
   - **FR**: FR-005, FR-006, FR-007, FR-008, FR-014, FR-015
   - **SC**: SC-004, SC-009
-  - **Input**: T010 entities, provider/harness boundaries, trajectory contract
-  - **Paths**: `crates/worktree/`, `crates/providers/`, `crates/harnesses/`, `crates/runner/`,
-    `crates/api/`, `crates/cli/`, `tests/`
+  - **Input**: T010 entities, provider/harness boundaries, trajectory contract, and ADR-002
+  - **Paths**: T020.1–T020.8 below
   - **Depends on**: T010
-  - **Tests**: Worktree escape, deterministic provider, planner/worker/reviewer harnesses, heartbeat,
-    canonical trajectory schema, and credential-canary redaction
-  - **Acceptance**: One CLI command completes a fixture repository task; execution remains in its
-    worktree and emits a schema-valid redacted trajectory
+  - **Tests**: The complete decomposed contract, isolation, lifetime, harness, orchestration, CLI, and
+    verification suites below
+  - **Acceptance**: One `sintera execute` command completes the deterministic planner/worker/reviewer
+    fixture, leaves the run in `verifying`, confines writes to its worktree, and emits schema-valid
+    redacted trajectories. Final independent verification/evidence remains T030.2; full SC-005 remains
+    T030.1
   - **Owner**: Implementer
-  - **Evidence**: Pending
+  - **Evidence**: Passed; see `evidence.md` T020 local, clean-export, and PR #25 implementation checks
+
+- [x] T020.1 Finalize additive provider, CLI, and architecture contracts
+  - **FR**: FR-005, FR-007, FR-014, FR-015
+  - **SC**: SC-004, SC-009
+  - **Input**: Issue #9, T010 implementation boundaries, Constitution II/III/IV
+  - **Paths**: `specs/001-mvp/contracts/provider-request.v1.json`,
+    `specs/001-mvp/contracts/provider-response.v1.json`, `contracts/cli.yaml`, `contracts/README.md`,
+    `architecture.yaml`, `decisions/ADR-002.md`, `spec.md`, `research.md`, `plan.md`, `tasks.md`
+  - **Depends on**: T010
+  - **Tests**: `./scripts/validate-sdd`; valid/invalid provider examples and CLI schema validation
+  - **Acceptance**: Exact provider versions, limits, execution-only `execute` semantics, `api -> runner`,
+    worktree/redaction rules, and the deferred final-verification boundary are documented before code
+  - **Owner**: Architect
+  - **Evidence**: Passed local design gate; see `evidence.md` T020 contract and schema results
+
+- [x] T020.2 Write failing execution contract and behavior tests first
+  - **FR**: FR-005, FR-006, FR-007, FR-008, FR-014, FR-015
+  - **SC**: SC-004, SC-009
+  - **Input**: T020.1 contracts and existing public domain/storage APIs
+  - **Paths**: `crates/worktree/tests/`, `crates/providers/tests/`, `crates/harnesses/tests/`,
+    `crates/runner/tests/`, `crates/cli/tests/`
+  - **Depends on**: T020.1
+  - **Tests**: Run the new tests before implementations and record unresolved imports or missing behavior;
+    cover unknown versions, malformed/oversized output, path/symlink escape, role misuse, timeout,
+    heartbeat, redaction, hash mutation, and the fixture CLI
+  - **Acceptance**: Each implementation layer has a concrete failing test that cannot pass against the
+    T010 checkout; test fixtures require no credential or network
+  - **Owner**: Implementer
+  - **Evidence**: Passed; see `evidence.md` T020 expected pre-implementation failures and final suites
+
+- [x] T020.3 Implement canonical Git worktrees and guarded writes
+  - **FR**: FR-005, FR-007, FR-015
+  - **SC**: SC-004, SC-009
+  - **Input**: T020.2 worktree tests and full base revision
+  - **Paths**: `crates/worktree/`
+  - **Depends on**: T020.2
+  - **Tests**: Create/verify detached worktree, absolute/parent/symlink escape, guarded new/existing writes,
+    deterministic commit, HEAD containment, and explicit cleanup
+  - **Acceptance**: Every agent write is relative to the assigned canonical worktree; denied paths return
+    `policy_denied`; candidate is a full immutable Git revision
+  - **Owner**: Implementer
+  - **Evidence**: Passed; see `evidence.md` T020 worktree isolation and T911/T913 regressions
+
+- [x] T020.4 Implement deterministic and bounded process providers
+  - **FR**: FR-007, FR-014, FR-015
+  - **SC**: SC-004, SC-009
+  - **Input**: T020.2 provider tests and provider request/response schemas
+  - **Paths**: `crates/providers/`, `Cargo.toml`, `Cargo.lock`
+  - **Depends on**: T020.2
+  - **Tests**: Deterministic planner/worker/reviewer output, exact version and unknown-field rejection,
+    request/response/output limits, cleared environment, nonzero exit, malformed JSON, monotonic timeout,
+    whole-process-group termination, and output-reader cleanup
+  - **Acceptance**: Provider trait owns no runtime state; the deterministic fixture needs no credentials;
+    timed-out or invalid output is never returned as success and all spawned processes are reaped
+  - **Owner**: Implementer
+  - **Evidence**: Passed; see `evidence.md` T020 provider protocol/lifetime and T912 regression
+
+- [x] T020.5 Implement structured planner, worker, and reviewer harnesses
+  - **FR**: FR-005, FR-006, FR-007, FR-014
+  - **SC**: SC-004
+  - **Input**: T020.2 harness tests and T020.4 provider trait
+  - **Paths**: `crates/harnesses/`
+  - **Depends on**: T020.4
+  - **Tests**: Role-specific request context, planner/worker/reviewer response validation, writes forbidden
+    outside worker, review required only for reviewer, and no reviewer transition to `completed`
+  - **Acceptance**: One structured flow produces a deterministic plan, declarative worker writes, and
+    reviewer data through the versioned provider boundary without owning storage or final acceptance
+  - **Owner**: Implementer
+  - **Evidence**: Passed; see `evidence.md` T020 structured role contract tests
+
+- [x] T020.6 Implement durable local orchestration and canonical trajectories
+  - **FR**: FR-005, FR-006, FR-007, FR-008, FR-014, FR-015
+  - **SC**: SC-004, SC-009
+  - **Input**: T020.3 worktrees, T020.5 harnesses, T010 Store/ProjectionSet and state transitions
+  - **Paths**: `crates/runner/`
+  - **Depends on**: T020.3, T020.5
+  - **Constrained fields**: `Run.candidate_revision`, `Run.worktree_path`, `Run.finished_at`;
+    `Task.attempt`, `Task.lease_id`, `Task.claimed_by`, `Task.result_id`; `AgentSession.generation`,
+    `AgentSession.process_id`, `AgentSession.last_heartbeat`; `Lease.generation`, `Lease.expires_at`,
+    `Lease.released_at`, `Lease.release_reason`
+  - **Tests**: Valid admission/claim/active/heartbeat/renew/result/verification sequence, immutable initial
+    worktree and process identities, stable failure codes, canonical redaction counts, artifact hashing,
+    schema-shaped serialization, content-hash mutation, and snapshot/replay equality
+  - **Acceptance**: Every task has durable lease/session state and a released lease; candidate identity is
+    attached only after commit; all three generated trajectories and redacted patch artifacts persist under
+    the run artifact root and no raw credential is stored
+  - **Owner**: Implementer
+  - **Evidence**: Passed; see `evidence.md` T020 durable orchestration, trajectory, and canary tests
+
+- [x] T020.7 Expose the API and execute the one-command CLI fixture
+  - **FR**: FR-005, FR-006, FR-007, FR-014, FR-015
+  - **SC**: SC-004, SC-009
+  - **Input**: T020.6 runner and additive `cli.v1` execute command
+  - **Paths**: `crates/api/`, `crates/cli/`, `scripts/validate_local_execution.py`,
+    `.github/workflows/ci.yml`, `docs/ci.md`, `specs/001-mvp/quickstart.md`, `README.md`
+  - **Depends on**: T020.6
+  - **Tests**: CLI usage/exit codes, full-revision run.v1 stdout, one temporary fixture repository from
+    `sintera execute ... --wait`, three canonical trajectories, candidate/worktree containment, no
+    credentials, and explicit `verifying` rather than `completed`
+  - **Acceptance**: The documented command completes the local execution path and prints a schema-valid
+    run; every generated trajectory independently passes `trajectory.v1` JSON Schema validation
+  - **Owner**: Implementer
+  - **Evidence**: Passed locally; see `evidence.md` T020 CLI fixture and generated JSON Schema/hash checks
+
+- [x] T020.8 Verify T020 and record scoped evidence
+  - **FR**: FR-005, FR-006, FR-007, FR-008, FR-014, FR-015, FR-020
+  - **SC**: SC-004, SC-009
+  - **Input**: T020.1–T020.7 implementation and issue #9 acceptance criteria
+  - **Paths**: `specs/001-mvp/evidence.md`, `specs/001-mvp/checklists/`, `specs/001-mvp/tasks.md`,
+    `specs/001-mvp/spec.md`, `specs/001-mvp/plan.md`
+  - **Depends on**: T020.1, T020.2, T020.3, T020.4, T020.5, T020.6, T020.7
+  - **Tests**: Full locked Rust format/check/Clippy/test set, Python and SDD gates, release dry run,
+    clean staged export, diff review, and final pull request CI
+  - **Acceptance**: Every issue #9 criterion has executed evidence; unchecked T030/T040 gates remain
+    explicit and no overall MVP or final evidence-bundle completion is claimed
+  - **Owner**: Verifier
+  - **Evidence**: Passed; see `evidence.md` T020 clean export and PR #25 run 52500943469; evidence-only
+    follow-up remains subject to the same required workflow
 
 - [ ] T030.2 Implement SHA-pinned independent verification and immutable evidence
   - **FR**: FR-011, FR-012, FR-013
@@ -378,18 +497,18 @@ adapter and held-out evidence, not static schema validation alone.
 | FR-001 | SC-001 | T000.1–T000.2, T000.5 | Version, integration status, clean bootstrap | Passed; see `evidence.md` |
 | FR-002 | SC-001, SC-002 | T000.6–T000.9 | Required paths and negative validation tests | Passed; see `evidence.md` |
 | FR-003 | SC-003 | T000.3–T000.4, T000.6–T000.9 | FR/SC cross-artifact comparison and review | Passed; see `evidence.md` |
-| FR-004 | SC-004 | T000.10, T001 | Manifest imports and `cargo check --workspace`; deterministic fixture in T020 | T001 workspace passed; SC-004 fixture pending |
-| FR-005 | SC-004 | T010, T020 | Deterministic end-to-end fixture | Pending |
-| FR-006 | SC-004 | T010, T020 | Cycle, duplicate, dependency, and concurrency tests | Pending |
-| FR-007 | SC-004, SC-009 | T020 | Worktree isolation and provider/harness contract tests | Pending |
-| FR-008 | SC-005 | T010, T020, T030.1 | Lease generation and heartbeat tests | Pending |
+| FR-004 | SC-004 | T000.10, T001 | Manifest imports, `cargo check --workspace`, and T020 deterministic fixture | T001 workspace and T020 local execution/trajectory passed; final SC-004 evidence pending T030.2 |
+| FR-005 | SC-004 | T010, T020 | Deterministic end-to-end fixture | T020 local execution and candidate passed; final evidence pending T030.2 |
+| FR-006 | SC-004 | T010, T020 | Cycle, duplicate, dependency, and concurrency tests | T010 graph and T020 dependency-release checks passed; final evidence pending T030.2 |
+| FR-007 | SC-004, SC-009 | T020 | Worktree isolation and provider/harness contract tests | Passed locally; see `evidence.md` T020 and T911/T913 |
+| FR-008 | SC-005 | T010, T020, T030.1 | Lease generation and heartbeat tests | T010/T020 local transitions and heartbeats passed; recovery evidence pending T030.1 |
 | FR-009 | SC-005 | T030.1 | Killed-worker and restart fixture | Pending |
 | FR-010 | SC-005 | T030.1 | Pause/resume/cancel integration fixture | Pending |
 | FR-011 | SC-006 | T030.2 | Candidate mismatch and stale-result rejection | Pending |
 | FR-012 | SC-006, SC-008 | T030.2, T040.3 | Executor cannot override independent rejection | Pending |
 | FR-013 | SC-007 | T030.2 | Immutable evidence and full hash replay | Pending |
-| FR-014 | SC-004, SC-007 | T020, T040.2 | Canonical trajectory schema and replay tests | Pending |
-| FR-015 | SC-009 | T020, T040.2 | Credential canary and denied-path tests | Pending |
+| FR-014 | SC-004, SC-007 | T020, T040.2 | Canonical trajectory schema and replay tests | T020 generated schema/hash evidence passed; full evidence replay pending T030.2 and optimizer replay T040.2 |
+| FR-015 | SC-009 | T020, T040.2 | Credential canary and denied-path tests | T020 local persistence/path/CLI canary checks passed; optimizer input pending T040.2 |
 | FR-016 | SC-008 | T040.1 | Immutable version and current-pointer tests | Pending |
 | FR-017 | SC-008 | T040.2 | Malformed, unknown, oversized, traversal, and timeout fixtures | Pending |
 | FR-018 | SC-008 | T040.3 | Baseline and held-out improving/regressed fixtures | Pending |
@@ -427,3 +546,10 @@ by this plan.
 - [x] T908 Validate atomic dependency releases independently of projection vector order per FR-006 (partial)
 - [x] T909 Return accepted idempotent results before validating replacement payloads per plan: transaction idempotency (partial)
 - [x] T910 Package versioned crate dependencies and the SQL migration without breaking release dry runs per FR-020 (partial)
+
+## Phase 8: Convergence
+
+- [x] T911 CRITICAL Reject `.git` and gitdir-redirection components before every worktree write or commit per Constitution III and FR-007 (contradicts)
+- [x] T912 CRITICAL Terminate surviving provider descendants before joining output readers after leader exit per Constitution VI and T020.4 (partial)
+- [x] T913 CRITICAL Prove canonical root containment before creating worktree or artifact directories per Constitution III and FR-007 (contradicts)
+- [x] T914 CRITICAL Reject credential-bearing canonical paths before persistence or CLI logging per Constitution III and FR-015 (partial)

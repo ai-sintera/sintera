@@ -148,8 +148,9 @@ trigger -> admit -> plan -> schedule -> execute -> verify -> record evidence
 
 ## Development
 
-The initial Rust workspace contains the eight crate boundaries defined in
-[`ADR-001`](specs/001-mvp/decisions/ADR-001.md). Install [`rustup`](https://rustup.rs/) and use the
+The Rust workspace implements the eleven crate boundaries defined in
+[`ADR-001`](specs/001-mvp/decisions/ADR-001.md) and the T020 composition amendment in
+[`ADR-002`](specs/001-mvp/decisions/ADR-002.md). Install [`rustup`](https://rustup.rs/) and use the
 committed `rust-toolchain.toml`; stable Rust 1.101.0 is both the selected toolchain and the MSRV.
 
 ```bash
@@ -160,8 +161,20 @@ cargo test --workspace --locked
 
 The domain crate implements deterministic Run, Task, AgentSession, and Lease transitions, dependency
 graphs, stable errors, and event hashing. The storage crate adds versioned SQLite WAL migrations,
-atomic event/projection transactions, idempotency, and verified replay. The remaining runtime crates
-are compile-only foundations; agent commands and deterministic execution fixtures arrive in later tasks.
+atomic event/projection transactions, idempotency, and verified replay. T020 adds canonical Git
+worktrees, a deterministic provider and bounded process adapter, structured planner/worker/reviewer
+harnesses, durable heartbeats, redaction, and canonical trajectories.
+
+```bash
+cargo build -p sintera-cli --locked
+target/debug/sintera execute --repository /path/to/fixture --brief 'Fix the fixture' --wait
+```
+
+`execute` prints `run.v1` in `verifying` and writes three trajectories plus a redacted patch under the
+fixture's `.sintera/artifacts/<run-id>/` directory. It deliberately does not claim the final independent
+verification or immutable evidence assigned to T030.2. The full verification-oriented `sintera run`
+command remains unavailable until that later task. See [the quickstart](specs/001-mvp/quickstart.md)
+for a complete temporary-repository fixture and independent schema/hash validation.
 
 ## Documentation
 
@@ -172,5 +185,6 @@ are compile-only foundations; agent commands and deterministic execution fixture
 - [Pull request CI](docs/ci.md)
 - [Release CI/CD and rollback](docs/release.md)
 
-The repository contains implemented T010 domain/storage behavior, compile-only boundaries for later
-runtime crates, and versioned contracts. Further runtime behavior is introduced in roadmap order.
+The repository contains implemented T010 domain/storage behavior and T020 local execution, plus
+versioned contracts for later runtime boundaries. Recovery, final independent verification/evidence,
+and SkillOpt promotion remain pending in roadmap order.

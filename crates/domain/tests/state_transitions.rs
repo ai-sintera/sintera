@@ -485,6 +485,7 @@ fn stable_error_codes_match_the_versioned_domain_vocabulary() {
             "candidate_revision_mismatch",
         ),
         (ErrorCode::ProcessTimeout, "process_timeout"),
+        (ErrorCode::ExecutionFailed, "execution_failed"),
         (ErrorCode::PromotionGateFailed, "promotion_gate_failed"),
     ];
     for (code, expected) in cases {

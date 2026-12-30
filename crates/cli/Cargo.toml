@@ -5,7 +5,12 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-repository.workspace = true
+[dependencies]
+sintera-api = { path = "../api", version = "0.1.0" }
+serde_json = "=1.0.157"
+
+[dev-dependencies]
+serde_json = "=1.0.157"
 
 [[bin]]
 name = "sintera"

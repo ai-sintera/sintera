@@ -1,9 +1,9 @@
 # Feature: Sintera MVP
 
-**Feature Branch**: `feat/t010-domain-state`
+**Feature Branch**: `feat/t020-local-execution`
 **Created**: 2026-12-27
-**Status**: Active; T000–T003 and T010 complete, T020 local execution is next
-**Source**: `docs/architecture.md`, `docs/roadmap.md`, `docs/sdd.md`, tasks T000–T003, and issue #8 (T010)
+**Status**: Active; T000–T003, T010, and T020 complete, T030 is next; T020 evidence-only follow-up CI pending
+**Source**: `docs/architecture.md`, `docs/roadmap.md`, `docs/sdd.md`, tasks T000–T003, issue #8 (T010), and issue #9 (T020)
 
 ## Problem
 
@@ -250,17 +250,25 @@ restores the previous accepted version.
   Other target platforms and runtime capabilities remain later work.
 - No behavioral requirement remains marked as needing clarification. Technical selections and their
   consequences are recorded in `research.md`, `plan.md`, and `decisions/ADR-001.md`.
+- T020 adds the additive execution-only command `sintera execute --repository <path> --brief <text>
+  --wait`. It synchronously executes the deterministic structured fixture, pins a candidate, persists
+  redacted canonical trajectories, and leaves the run in `verifying`. The existing `sintera run` success
+  semantics are unchanged: final independent verification and the immutable evidence bundle remain
+  assigned to T030.2. This boundary and its compatibility rationale are recorded in ADR-002.
+- T020's real provider boundary is the deterministic fixture plus a trusted, versioned process adapter
+  used for protocol/lifetime coverage. Production network providers and the freehand harness are not
+  introduced by this task. Provider responses are untrusted; only Rust applies validated relative writes.
 
 ## Requirement and evidence map
 
 | ID | Verification artifact or method | Evidence reference |
 |---|---|---|
 | FR-001–FR-003 / SC-001–SC-003 | Clean bootstrap, template resolution, required-artifact and negative validator tests | `evidence.md` T000 sections |
-| FR-004 / SC-004 | Architecture import validation, T001 workspace compilation/smoke tests, and the later deterministic fixture | T001 workspace checks passed; SC-004 execution and trajectory evidence pending T010/T020 |
-| FR-005–FR-007 / SC-004 | T010 domain/graph tests followed by deterministic end-to-end execution and worktree fixtures | T010 transition/graph checks passed locally; SC-004 execution and trajectory evidence pending T020 |
+| FR-004 / SC-004 | Architecture import validation, T001 workspace compilation/smoke tests, and the T020 deterministic fixture | T001 and T020 local execution/trajectory checks passed; final SC-004 evidence pending T030.2 |
+| FR-005–FR-007 / SC-004 | T010 domain/graph tests followed by T020 deterministic execution and worktree fixtures | T010 and T020 local checks passed; final SC-004 evidence bundle pending T030.2 |
 | FR-008–FR-010 / SC-005 | T010 lease/session generation tests followed by restart, late-result, bounded retry, and operator-control fixtures | T010 domain and durable replay checks passed locally; end-to-end recovery evidence pending T030.1 |
 | FR-011–FR-013 / SC-006–SC-007 | Candidate mismatch, independent review, immutable evidence, and hash replay | Pending T030.2 |
-| FR-014–FR-015 / SC-009 | Canonical trajectory and credential-canary security tests | Pending T020/T040.2 |
+| FR-014–FR-015 / SC-009 | Canonical trajectory and credential-canary security tests | T020 trajectory, redaction, path, and CLI checks passed locally; optimizer-input coverage pending T040.2 |
 | FR-016–FR-019 / SC-008 | Immutable registry, adapter rejection, held-out evaluation, and rollback fixtures | Pending T040 |
 | FR-020–FR-021 / SC-010 | Required pull request checks and repeated release build with failed-gate rehearsal | Passed; see `evidence.md` T002/T003 sections and linked runs |
 

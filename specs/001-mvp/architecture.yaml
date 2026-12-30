@@ -96,6 +96,7 @@ modules:
       - crates/domain/
       - crates/coordinator/
       - crates/skills/
+      - crates/runner/
   - path: crates/cli/
     status: new
     purpose: Operator CLI using the public application boundary
@@ -122,6 +123,14 @@ contracts:
     kind: json-schema
     status: new
     path: specs/001-mvp/contracts/trajectory.v1.json
+  - id: provider-request.v1
+    kind: json-schema
+    status: new
+    path: specs/001-mvp/contracts/provider-request.v1.json
+  - id: provider-response.v1
+    kind: json-schema
+    status: new
+    path: specs/001-mvp/contracts/provider-response.v1.json
   - id: skill-manifest.v1
     kind: json-schema
     status: new

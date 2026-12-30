@@ -1,8 +1,9 @@
 # Quickstart: Sintera Development
 
-This quickstart covers the T000 development workflow, T001 workspace boundaries, and T010 domain and
-SQLite storage behavior. Agent execution and the `sintera run` command are introduced by later tasks
-and are not yet available.
+This quickstart covers the T000 development workflow, T001 workspace boundaries, T010 domain and
+SQLite storage behavior, and the T020 deterministic local execution fixture. T020's additive
+`sintera execute` command stops in `verifying`; the full verification-oriented `sintera run`, immutable
+evidence bundle, recovery orchestration, and SkillOpt promotion remain later-task boundaries.
 
 ## Prerequisites
 
@@ -46,9 +47,9 @@ cargo test --workspace --locked
 Expected results:
 
 - `rustup show active-toolchain` reports `1.101.0` for the host platform.
-- Cargo checks all eight initial crates without updating `Cargo.lock`.
-- The workspace suite passes, including domain/storage tests and the original crate smoke tests. No
-  agent execution fixture or provider behavior is executed.
+- Cargo checks all eleven workspace crates without updating `Cargo.lock`.
+- The workspace suite passes, including domain/storage behavior, worktree/provider/harness security
+  cases, local execution, and the CLI fixture. No external provider credential or service is used.
 
 ## Check domain transitions and durable replay
 
@@ -69,8 +70,57 @@ follow an explicit backup/recovery procedure rather than deleting the audit log.
 
 For the release packaging boundary, keep `migrations/0001_initial.sql` and
 `crates/storage/src/initial_migration.sql` byte-identical; the Python regression suite compares them.
-On a clean committed checkout, `cargo publish --workspace --dry-run --locked` verifies all eight crates,
-including the packaged storage migration.
+On a clean committed checkout, `cargo publish --workspace --dry-run --locked` verifies all eleven
+crates, including the packaged storage migration and the new execution crates.
+
+## Execute one deterministic local fixture
+
+Build the CLI, create a new temporary Git repository, and run the additive execution-only command:
+
+```bash
+cargo build -p sintera-cli --locked
+fixture="$(mktemp -d)"
+git -C "$fixture" init --quiet
+git -C "$fixture" config user.name Fixture
+git -C "$fixture" config user.email fixture@example.invalid
+printf 'base\n' > "$fixture/README.md"
+git -C "$fixture" add README.md
+git -C "$fixture" commit --quiet -m base
+target/debug/sintera execute \
+  --repository "$fixture" \
+  --brief 'Fix the fixture test' \
+  --wait
+```
+
+Expected results:
+
+- stdout is one `run.v1` JSON document with a full `base_revision`, a new full `candidate_revision`, an
+  assigned canonical `worktree_path`, state `verifying`, and null `finished_at`;
+- the planner, worker, and reviewer tasks each succeed once with persisted session heartbeats and
+  released leases;
+- the candidate adds `FIXTURE.md` only inside the run worktree and remains available in the fixture's
+  Git object database;
+- `.sintera/artifacts/<run-id>/` contains `patch.diff` and three `trajectory-*.json` files. Every
+  trajectory references the same candidate and the redacted patch hash;
+- the command needs no provider credential and makes no external provider request. Final verification
+  is not claimed, so this state is not `completed` and is not the T030.2 immutable evidence bundle.
+
+To exercise credential redaction, supply an explicit fixture-only canary through the approved
+`SINTERA_SECRET_*` boundary and include it in the brief. It must be replaced in the run, candidate,
+trajectories, patch, and CLI output. Do not use a real credential.
+
+Independently validate actual generated documents and hashes with the locked Python tools:
+
+```bash
+uv run --frozen --group sdd python -I scripts/validate_local_execution.py \
+  --binary target/debug/sintera
+```
+
+This helper creates its own temporary fixture, validates `run.v1` and all three `trajectory.v1`
+documents with `jsonschema`, recomputes trajectory and patch SHA-256 values, checks candidate identity,
+and scans persisted output for a canary. The same helper runs in required pull request CI. Inspect a
+manually created fixture before removing its temporary directory; rollback preserves durable events and
+candidate Git objects rather than rewriting them.
 
 ## Run negative validation tests
 
@@ -95,7 +145,8 @@ report; local success is not a substitute for those remote checks.
 2. Read `research.md` and `decisions/ADR-001.md` for sources and technical decisions.
 3. Inspect `architecture.yaml`, `data-model.md`, and `contracts/` before runtime implementation.
 4. Use `tasks.md` for dependency order and the verification matrix.
-5. Use `evidence.md` to distinguish executed T000–T003 and T010 checks from pending runtime evidence.
+5. Use `evidence.md` to distinguish executed T000–T003, T010, and T020 checks from pending final
+   verification, recovery, and SkillOpt evidence.
 
 ## Roll back the bootstrap
 

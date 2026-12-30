@@ -56,10 +56,25 @@ class ValidateSddTests(unittest.TestCase):
             self.assert_validation_error(checkout, "constitution.md", "missing")
 
     def test_missing_contract_schema_fails(self) -> None:
+        for contract in ("run.v1.json", "provider-request.v1.json", "provider-response.v1.json"):
+            with self.subTest(contract=contract), tempfile.TemporaryDirectory() as directory:
+                checkout = self.make_checkout(Path(directory))
+                (checkout / "specs/001-mvp/contracts" / contract).unlink()
+                self.assert_validation_error(checkout, contract, "missing")
+
+    def test_t020_execute_command_and_adr_are_required(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             checkout = self.make_checkout(Path(directory))
-            (checkout / "specs/001-mvp/contracts/run.v1.json").unlink()
-            self.assert_validation_error(checkout, "run.v1.json", "missing")
+            path = checkout / "specs/001-mvp/contracts/cli.yaml"
+            manifest = yaml.safe_load(path.read_text(encoding="utf-8"))
+            manifest["commands"] = [c for c in manifest["commands"] if c["name"] != "execute"]
+            path.write_text(yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8")
+            self.assert_validation_error(checkout, "cli.yaml", "execute")
+
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = self.make_checkout(Path(directory))
+            (checkout / "specs/001-mvp/decisions/ADR-002.md").unlink()
+            self.assert_validation_error(checkout, "ADR-002.md", "missing")
 
     def test_invalid_contract_schema_fails(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
