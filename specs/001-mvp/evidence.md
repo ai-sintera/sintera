@@ -809,15 +809,25 @@ publication and public rollback were not executed.
   `a9e98990377bebf312c63c5657b0dabc548af45cc22715c832e23b3080fa7a4b`; archive SHA-256 was
   `8e767a4098c0d70f03c83dc14e1bf8fe43244df3b85512b0b187318527050237`. `sha256sum -c SHA256SUMS`, full
   source identity, and the five-asset boundary passed. The rehearsal created no public release or registry upload.
+- **Documentation-source rehearsal**: After correcting release-note and changelog wording, local tag
+  `v0.1.0-rehearsal.9006` identified final documentation source
+  `1ba0f8e3c63467072fabfcc63681121cdee6cb45`. Two new target directories reproduced the same binary SHA-256
+  `a9e98990377bebf312c63c5657b0dabc548af45cc22715c832e23b3080fa7a4b`; archive SHA-256 was
+  `8d8ac34624852e3fa493e24a3d7bda6b6a942bae543599e6096d4bb70741b648`. Checksums, source identity, five assets,
+  and the absence of superseded compile-only/runtime-pending wording passed. An intermediate `9005` rehearsal
+  exposed the stale changelog limitation despite matching build hashes; the changelog correction and complete
+  `9006` rerun resolved it. No public release or registry upload occurred.
 - **Remote fail-closed evidence**: Successful run
   [52162739686](https://github.com/ai-sintera/sintera/actions/runs/52162739686) passed its two-build checksum
   comparison. Injected-failure run
   [52162739728](https://github.com/ai-sintera/sintera/actions/runs/52162739728) passed quality and packaging,
   failed at the intentional gate, and skipped draft creation, crate publication, and public finalization.
-- **Documentation correction**: Release notes now describe the implemented deterministic local runtime rather
-  than the superseded compile-only boundary. Their regression test asserts the current wording and non-goals.
-- **Delivery status**: Independent source review, local/clean gates, and implementation-source release rehearsal
-  passed. Required T900 PR CI is pending; T900 remains unchecked and full delivery acceptance is not claimed.
+- **Documentation correction**: Release notes and the 0.1.0 changelog now describe the implemented deterministic
+  local runtime rather than the superseded compile-only boundary. Their regression test asserts the current
+  wording and non-goals, and the final rehearsal validates the actual generated notes.
+- **Delivery status**: Independent source review, local/clean gates, and implementation/documentation-source
+  release rehearsals passed. Required T900 PR CI is pending; T900 remains unchecked and full delivery acceptance
+  is not claimed.
 
 
 ## Defects found and corrected during verification
@@ -926,8 +936,8 @@ publication and public rollback were not executed.
 
 - **Verdict**: **Independent source PASS** for all 21 FR and 10 SC at remediation revision
   `32ffe3b40820e1b11d29239cd17661c107781387`. The initial independent FAIL for FR-006 was resolved by T938.
-  Local and clean-export gates and the implementation-source release rehearsal passed. T900 remains unchecked
-  until required PR CI succeeds; full delivery acceptance is not yet claimed.
+  Local and clean-export gates and the implementation/documentation-source release rehearsals passed. T900
+  remains unchecked until required PR CI succeeds; full delivery acceptance is not yet claimed.
 - **Reviewer**: Independent read-only verifier, fresh initial review followed by exact-diff remediation review;
   implementing-agent self-checks are recorded separately above
 - **Timestamp**: 2026-12-31 (UTC)
