@@ -218,5 +218,5 @@ See [the quickstart](specs/001-mvp/quickstart.md) for complete temporary-reposit
 
 The repository contains implemented T010 domain/storage behavior, T020 local execution, T030
 recovery plus independent verification/evidence, and T040 SkillOpt evaluation/promotion/rollback.
-The independent T900 source verdict passed after T938 concurrency-limit remediation. Clean-export and release
-checks are recorded in `specs/001-mvp/evidence.md`; final required PR CI is reported with the T900 pull request.
+The independent T900 source and artifact verdicts passed, and required delivery run 53000783221 passed all
+four checks. Full criterion evidence and remaining non-goals are recorded in `specs/001-mvp/evidence.md`.

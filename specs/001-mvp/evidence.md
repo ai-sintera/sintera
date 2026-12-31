@@ -757,6 +757,10 @@ publication and public rollback were not executed.
 - **Remediation verdict**: **PASS** for `32ffe3b40820e1b11d29239cd17661c107781387`. The same independent
   reviewer inspected the exact diff, surrounding implementation, and executed results and found the sole
   blocker resolved with no new blocking source finding. The source verdict covers all 21 FR and all 10 SC.
+- **Final artifact verdict**: **PASS** for `32ffe3b40820e1b11d29239cd17661c107781387..1365f5d6efe28141d72027b9feaa8a861d78d52b`.
+  The independent reviewer found no remaining artifact blocker, verified the generated release notes and hashes,
+  and confirmed that the later changes were documentation/evidence and release-note/test corrections without
+  runtime, contract, migration, or security-boundary changes.
 - **Reviewer boundary**: The reviewer made no file edits, created no tasks or PRs, and did not rerun the full
   battery. It independently inspected code, tests, artifacts, and live CI, then inspected the parent's complete
   execution log. Its PASS is a source/test-evidence verdict; required PR CI remains a separate delivery gate.
@@ -799,7 +803,7 @@ publication and public rollback were not executed.
 | FR-011–FR-013 / SC-006–SC-007 | Candidate mismatches and failed gates are rejected; independent Python recomputes the event chain and all artifact/check/review/evidence hashes and derives the same terminal decision. |
 | FR-014–FR-015 / SC-009 | Canonical trajectories, decoded-secret rejection, credential-canary scans, canonical paths, Landlock filesystem denial, and seccomp network denial passed in Rust and the three Python oracles. |
 | FR-016–FR-019 / SC-008 | Immutable migration-2 registry, isolated adapter, independent held-out gate, promotion/rejection, exact-hash rollback, and ordered decision replay passed all eight modes/nine decisions. |
-| FR-020 / SC-002 | Required local, clean-export, workflow-negative, and live historical PR gates passed. The T900 PR aggregate is pending and is not presumed successful. |
+| FR-020 / SC-002 | Required local, clean-export, workflow-negative, and live PR gates passed; PR #28 run 53000783221 passed all four checks with active aggregate enforcement. |
 | FR-021 / SC-010 | Two final-source clean release builds reproduced binary/archive hashes; the historical successful and injected-failure remote rehearsals are independently confirmed below. |
 
 ### Release rehearsal and delivery boundary
@@ -825,9 +829,11 @@ publication and public rollback were not executed.
 - **Documentation correction**: Release notes and the 0.1.0 changelog now describe the implemented deterministic
   local runtime rather than the superseded compile-only boundary. Their regression test asserts the current
   wording and non-goals, and the final rehearsal validates the actual generated notes.
-- **Delivery status**: Independent source review, local/clean gates, and implementation/documentation-source
-  release rehearsals passed. Required T900 PR CI is pending; T900 remains unchecked and full delivery acceptance
-  is not claimed.
+- **Delivery result**: [PR #28](https://github.com/ai-sintera/sintera/pull/28), head `1365f5d`, run
+  [53000783221](https://github.com/ai-sintera/sintera/actions/runs/53000783221) passed `Rust quality and tests`,
+  `SDD contracts and architecture`, `Workspace test results`, and `Required PR checks` 4/4. GitHub reported
+  `mergeStateStatus: CLEAN`; the active ruleset still requires the strict aggregate context. The final
+  evidence-only status commit receives its own required run, which is reported at the PR and not presumed green.
 
 
 ## Defects found and corrected during verification
@@ -927,17 +933,18 @@ publication and public rollback were not executed.
 - No production GitHub release, crates.io upload, registry failure, or public rollback was executed.
   Dry runs and rehearsal runs do not prove the configured registry credential or production recovery.
   Rollback documentation was inspected, and local checksum restoration mechanics were executed.
-- The independent T900 reviewer issued an initial FAIL for the FR-006 gap and a remediation-source PASS for
-  `32ffe3b40820e1b11d29239cd17661c107781387`. Its source verdict is not a substitute for required delivery CI.
-  The durable concurrency regression is sequential rather than a simultaneous two-connection race test; the
+- The independent T900 reviewer issued an initial FAIL for the FR-006 gap, a remediation-source PASS for
+  `32ffe3b40820e1b11d29239cd17661c107781387`, and a final artifact PASS through `1365f5d`. Required delivery run
+  53000783221 passed 4/4; the final evidence-only head remains subject to its own required run. The durable
+  concurrency regression is sequential rather than a simultaneous two-connection race test; the
   immediate-transaction serialization path was independently inspected instead.
 
 ## Reviewer decision
 
-- **Verdict**: **Independent source PASS** for all 21 FR and 10 SC at remediation revision
-  `32ffe3b40820e1b11d29239cd17661c107781387`. The initial independent FAIL for FR-006 was resolved by T938.
-  Local and clean-export gates and the implementation/documentation-source release rehearsals passed. T900
-  remains unchecked until required PR CI succeeds; full delivery acceptance is not yet claimed.
-- **Reviewer**: Independent read-only verifier, fresh initial review followed by exact-diff remediation review;
-  implementing-agent self-checks are recorded separately above
+- **Verdict**: **PASS** for all 21 FR and 10 SC. The initial independent FR-006 FAIL was resolved by T938;
+  independent source and final artifact reviews passed, local/clean-export and release rehearsals passed, and
+  PR #28 run 53000783221 passed all four required checks. T900 acceptance passed at reviewed head `1365f5d`.
+  The final evidence-only status commit receives its own required CI run before final completion is reported.
+- **Reviewer**: Independent read-only verifier, fresh initial review followed by exact-diff remediation and
+  final artifact reviews; implementing-agent self-checks are recorded separately above
 - **Timestamp**: 2026-12-31 (UTC)

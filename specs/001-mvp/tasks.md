@@ -3,7 +3,7 @@
 **Feature**: `001-mvp`
 **Input**: `spec.md`, `research.md`, `data-model.md`, `architecture.yaml`, `contracts/`, `plan.md`
 **Source of process**: `docs/sdd.md`
-**Status**: T938 concurrency remediation, full local and clean-export gates, release rehearsal, and independent source review passed; T900 required PR CI remains pending
+**Status**: T900 acceptance passed: independent source/artifact verdicts cover all 21 FR and 10 SC; local, clean-export, release, and required PR run 53000783221 checks passed 4/4; final evidence-only head receives its own required run
 
 Every task has stable FR/SC references, exact write territory, dependencies, tests, acceptance, and an
 owner role. `[P]` marks disjoint work that can run in parallel after its dependencies complete.
@@ -549,7 +549,7 @@ adapter and held-out evidence, not static schema validation alone.
 
 ## Phase 6: Final verification and review
 
-- [ ] T900 Verify all MVP exit criteria and obtain an independent verdict
+- [x] T900 Verify all MVP exit criteria and obtain an independent verdict
   - **FR**: FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-009, FR-010,
     FR-011, FR-012, FR-013, FR-014, FR-015, FR-016, FR-017, FR-018, FR-019, FR-020, FR-021
   - **SC**: SC-001, SC-002, SC-003, SC-004, SC-005, SC-006, SC-007, SC-008, SC-009, SC-010
@@ -561,7 +561,7 @@ adapter and held-out evidence, not static schema validation alone.
   - **Acceptance**: Every FR has implementation and tests, every SC has measured evidence, migration
     and rollback are tested, and an independent verifier records a passing verdict
   - **Owner**: Verifier
-  - **Evidence**: Passed for local, clean-export, release, and independent source review; required PR CI pending
+  - **Evidence**: Passed; independent source/artifact verdicts and PR #28 run 53000783221 with 4/4 required checks green
 
 ## Traceability and Verification Matrix
 
@@ -586,7 +586,7 @@ adapter and held-out evidence, not static schema validation alone.
 | FR-017 | SC-008 | T040.2 | Malformed, unknown, oversized, traversal, and timeout fixtures | Passed locally, including bubblewrap mount/network isolation, decoded secrets, and FIFO rejection |
 | FR-018 | SC-008 | T040.3 | Baseline and held-out improving/regressed fixtures | Passed locally and in independent Python runtime oracle; all eight modes pass |
 | FR-019 | SC-008 | T040.3 | Exact-hash rollback fixture | Passed locally and in independent runtime oracle; stale repeated promotion fails safely |
-| FR-020 | SC-002, SC-010 | T000.9, T001, T002, T003, T938, T900 | Required local, workspace, PR, and release gate results | Passed locally and in clean export through T938/T900; required T900 PR CI pending |
+| FR-020 | SC-002, SC-010 | T000.9, T001, T002, T003, T938, T900 | Required local, workspace, PR, and release gate results | Passed locally, in clean export, and on PR #28 run 53000783221 with 4/4 checks green |
 | FR-021 | SC-010 | T003 | Repeated source build, checksum comparison, failed-gate rehearsal | Passed; binary SHA-256 matched within and across both remote rehearsals; no rehearsal release exists |
 
 ## Dependencies and parallel opportunities

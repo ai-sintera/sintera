@@ -5,7 +5,7 @@ SQLite storage behavior, the T020 deterministic local execution fixture, T030 re
 verification, and T040 SkillOpt evaluation and promotion. T020's additive `sintera execute` command stops
 in `verifying`; `sintera run` completes only after independent checks, review, immutable evidence, and
 replay. T040's optimizer fixture exercises a real bounded process and reproducible promotion/rollback.
-The final independent MVP verdict remains the T900 boundary.
+The final independent MVP source/artifact verdict and required delivery evidence are recorded under T900.
 
 ## Prerequisites
 

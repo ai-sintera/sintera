@@ -2,7 +2,7 @@
 
 **Feature Branch**: `verify/t900-mvp-exit`
 **Created**: 2026-12-27
-**Status**: T938 concurrency remediation, clean-export gates, release rehearsal, and independent source review passed; T900 required PR CI remains pending
+**Status**: T900 acceptance passed with independent source/artifact verdicts for all 21 FR and 10 SC, clean-export and release evidence, and 4/4 required checks on PR #28 run 53000783221; final evidence-only head receives its own required run
 **Source**: `docs/architecture.md`, `docs/roadmap.md`, `docs/sdd.md`, tasks T000–T003, issue #8 (T010), issue #9 (T020), issue #10 (T030), and issue #11 (T040)
 
 ## Problem
