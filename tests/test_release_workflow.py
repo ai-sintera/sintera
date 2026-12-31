@@ -296,7 +296,9 @@ class ReleaseHelperTests(unittest.TestCase):
         )
         for value in ("Initial CLI.", "a" * 40, "x86_64-unknown-linux-gnu", "b" * 64, "c" * 64):
             self.assertIn(value, notes)
-        self.assertIn("compile-only", notes)
+        self.assertIn("deterministic local execution", notes)
+        self.assertIn("production model-quality claims remain outside", notes)
+        self.assertNotIn("compile-only", notes)
 
     def test_different_rebuilds_fail_before_checksum_publication(self) -> None:
         plan = self.release.ReleasePlan(

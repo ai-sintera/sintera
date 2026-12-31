@@ -61,9 +61,11 @@
   paths; only the declared trusted Rust coordinator/evaluator boundary owns durable state.
 - [x] Candidate acceptance requires independently auditable checks/review and event-anchored evidence.
 
-## Executed T040 and pending T900 security gates
+## Executed T040 and T900 security gates
 
 - [x] Optimizer process timeout and termination tests pass.
 - [x] Credential canaries are absent from optimizer input.
 - [x] SkillOpt external adapters cannot access Rust storage or arbitrary repository paths.
 - [x] Skill promotion and rollback decisions are independently auditable.
+- [x] T900 clean-export runtime oracles repeat credential-canary and kernel-isolation checks.
+- [x] T938 durable concurrency remediation introduces no credential, adapter, contract, or migration boundary change.

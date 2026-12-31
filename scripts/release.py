@@ -160,8 +160,9 @@ def render_release_notes(
 - Binary SHA-256: `{binary_sha256}`
 - Archive SHA-256: `{archive_sha256}`
 
-This MVP artifact contains the compile-only CLI boundary; it does not claim the later runtime
-execution, recovery, verification, or skill-promotion behavior.
+This MVP artifact includes deterministic local execution, recovery, verification, and skill-promotion
+behavior. Production network providers, arbitrary evaluator packs, upstream SkillOpt distribution, and
+production model-quality claims remain outside its scope.
 """
 
 

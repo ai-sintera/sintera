@@ -1,7 +1,11 @@
 # Release CI/CD
 
-T003 releases only the compile-only `sintera` CLI for `x86_64-unknown-linux-gnu`. It does not turn the
-current binary into a completed runtime. `.github/workflows/release.yml` runs for `v*` tags and keeps
+The release workflow builds the `sintera` CLI for `x86_64-unknown-linux-gnu`.
+The current artifact includes
+the implemented deterministic local execution, recovery, verification, and
+skill-promotion behavior. Production network providers, arbitrary evaluator packs, upstream SkillOpt
+distribution, and production model-quality claims remain outside scope.
+`.github/workflows/release.yml` runs for `v*` tags and keeps
 all quality, reproducibility, and publication decisions attached to one full source revision.
 
 ## Release policy and assets
