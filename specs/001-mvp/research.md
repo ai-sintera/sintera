@@ -1,7 +1,7 @@
 # Research: Sintera MVP Foundation
 
-**Date**: 2026-12-27; T020 execution decisions added 2026-12-29; T030 recovery/evidence decisions added 2026-12-30
-**Scope**: T000 bootstrap, the contracts needed to review the MVP before runtime implementation, the T001 Rust toolchain, T002 pull request gates, T003 reproducible release delivery, T010 durable state, T020 local execution, and T030 recovery/verification
+**Date**: 2026-12-27; T020 execution decisions added 2026-12-29; T030 recovery/evidence decisions added 2026-12-30; T040 SkillOpt decisions added 2026-12-31
+**Scope**: T000 bootstrap, the contracts needed to review the MVP before runtime implementation, the T001 Rust toolchain, T002 pull request gates, T003 reproducible release delivery, T010 durable state, T020 local execution, T030 recovery/verification, and T040 SkillOpt integration
 
 ## Source inventory
 
@@ -230,6 +230,45 @@ versions and hashes are locked in `uv.lock`; no source from these projects is co
   evaluator pack loading, production network providers, distributed recovery, and SkillOpt promotion are
   not introduced. ADR-003 records the architecture, additive contract, recovery edge, and rollback rules.
 
+### D13. Use migration 2 and independently recomputed SkillOpt decisions for T040
+
+- **Decision**: Keep Skill/Experiment and their evaluation/decision documents in `domain`, persist them in
+  additive SQLite migration 2, and compose workflows in `skills`. Use immediate compare-current
+  transactions for promotion/rollback and stable decision identities for idempotency. Do not coerce skill
+  experiments into run-scoped Git events. Actual local runs resolve or register the deterministic baseline
+  and pin its current accepted version plus the existing evaluator identity before initial admission.
+  Rejection remains valid after another experiment supersedes its baseline; no unrelated current version
+  changes. Failed validating experiments resume into rejection, and ordered registry replay reproduces all
+  statuses/current from immutable decisions.
+- **Process boundary**: Add `skillopt-adapter -> providers` for the existing bounded process-group command.
+  The adapter takes an exact executable and optimizer identity, stages only canonical relative paths,
+  clears the environment, and enforces input/patch/output/timeout limits. Linux Landlock supplies an
+  allowlist for staging, read-only training, optimizer, and runtime libraries; seccomp denies socket creation.
+  Training inputs are read-only, a
+  separate output parent is writable and must be empty before launch, the optimizer and runtime libraries
+  are read-only, and the staging root/registry/storage paths are not mounted. Hard-link and symlink aliases
+  are rejected. `process_hash` binds SHA-256 values of
+  both optimizer and bubblewrap. Exact schema versions, required nullable fields, decoded secret strings,
+  trajectory hashes/counts, candidate content hashes, and experiment/optimizer identity are validated before
+  import. Output must be a regular file opened with nonblocking/no-follow semantics. `max_input_bytes` is
+  added before the first adapter implementation.
+- **Evaluation**: Add `skill-benchmark.v1` with separate training/held-out cases and hashes, seed,
+  minimum held-out size, metric/tie policy, and evaluator identity. Add `skillopt-evidence.v1` with the full
+  benchmark, independently recomputed scores, optimizer process metadata, gate failures, and decision
+  identities. Held-out manifest hashes bind canonical cases, while training manifest/bundle hashes and
+  staged file counts bind actual data. Optimizer metrics are ignored. Storage rechecks the deterministic
+  gate before promotion; malformed/timeout rejection can persist without importing a candidate. Rollback
+  requires exact prior accepted content and retains every decision. Semver labels and required training
+  trajectory count match their published contracts.
+- **Dependencies and provenance**: No third-party crate, Action, Python package, external evaluator,
+  upstream SkillOpt distribution, or sandbox runtime is added. Landlock and seccomp use the existing Linux
+  kernel boundary through locked libc. The committed `sintera-skillopt-fixture` executable is `sintera-skillopt-fixture` executable is
+  test infrastructure, not a claim of upstream SkillOpt provenance or model quality. Production integrations
+  must separately review and pin their optimizer source, version, license, executable hash, and model.
+- **Compatibility and rollback**: Migration 0->1->2 and 1->2 preserve all existing run/event tables. New
+  benchmark and decision contracts are additive. Rollback requires a migration-2-compatible reader and
+  preserves versions, experiments, and decisions. ADR-004 records architecture and recovery details.
+
 ## Data boundary changes
 
 T000 adds documentation and validation only; it creates no runtime database and stores no user
@@ -264,6 +303,16 @@ references, not raw provider responses, evaluator stderr, environment dumps, or 
 check commands receive an explicit non-secret environment and bounded input/output. The event-embedded
 bundle and filesystem file remain separate copies for tamper-evident replay; neither may be rewritten to
 make a changed candidate or decision appear valid.
+
+T040 adds skill registry projections and append-only decisions to the same local SQLite file through
+migration 2. Bubblewrap mounts only read-only training inputs and a dedicated writable output parent; the
+staging root and registry/storage paths are not mounted. Socket creation is denied by a seccomp filter.
+Optimizer staging
+contains only declared redacted baseline/training data and no credential environment. Benchmark and
+decision documents retain content/process hashes and independently computed scores, not raw stderr or
+inherited environments.
+Rejected adapters can leave rejection evidence without candidate content; promotion and rollback never
+erase prior evidence or skill content.
 
 ## Expected failure modes and measurements
 

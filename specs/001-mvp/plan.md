@@ -1,6 +1,6 @@
 # Implementation Plan: Sintera MVP
 
-**Branch**: `feat/t030-recovery-verification` | **Date**: 2026-12-30 | **Spec**: [spec.md](./spec.md)
+**Branch**: `feat/t040-skillopt` | **Date**: 2026-12-31 | **Spec**: [spec.md](./spec.md)
 
 ## Summary
 
@@ -38,6 +38,15 @@ writes one immutable `evidence-bundle.v1` document. The coordinator embeds that 
 terminal event; only passing checks and an approved distinct review permit `completed`. ADR-003 declares
 the new `coordinator -> evaluator` and `evaluator -> providers` edges and the additive evidence contract.
 
+T040 implements the immutable skill registry and the already-declared SkillOpt boundary. Migration 2 adds
+skill, version, experiment, and append-only decision projections without changing run events. A bounded
+process adapter stages redacted inputs, verifies exact schema and executable identity, and never imports
+invalid output. Landlock and seccomp network denial restrict the optimizer to private training data and
+runtime execution files. A new benchmark manifest and independent evaluator recompute training/held-out scores;
+optimizer metrics are never authoritative. Atomic compare-and-swap promotion, exact-hash rollback, run
+version pinning, and the contracted API/CLI commands complete the path. ADR-004 records the dependency,
+storage, evidence, recovery, and compatibility decisions.
+
 ## Technical Context
 
 **Language/Version**: Python 3.11+ for SDD validation; Rust 1.101.0 stable for the T001 workspace,
@@ -59,12 +68,18 @@ network stack, CLI parser, or JSON Schema runtime dependency.
 T030 adds no third-party package or version. Coordinator/evaluator declare only existing workspace crates
 and the already locked serde, serde_json, time, and sha2 dependencies; the generic bounded command
 primitive reuses the provider crate's existing libc process-group boundary.
+T040 adds no third-party Rust crate, Action, Python package, or upstream SkillOpt distribution. Registry,
+adapter, evaluation, and CLI composition reuse the locked serde, serde_json, time, sha2, rusqlite, and libc
+stack; the new optimizer executable is a committed deterministic fixture. Linux Landlock and seccomp provide
+filesystem/network isolation through the existing libc boundary without another runtime dependency.
 **Storage**: Versioned Markdown, YAML, TOML, and JSON in T000/T003; GitHub check output for the captured
 cargo test log in T002; immutable GitHub release assets and crates.io packages after T003 publication;
 planned SQLite WAL plus artifact filesystem for runtime tasks; T010 introduces migration version 1 for
 events, run/task/session/lease projections, and per-run request idempotency. T030 keeps that schema,
 adds verified raw-event export, and stores candidate-pinned immutable evidence as a filesystem artifact
-whose identical JSON value is embedded in the terminal event
+whose identical JSON value is embedded in the terminal event. T040 adds migration version 2 for immutable
+skill versions, experiments, current pointers, and append-only content-hashed decisions while preserving
+all migration-version-1 tables and event replay
 **Testing**: Python `unittest`, JSON Schema and OpenAPI validation, template resolution checks; T001
 `cargo check --workspace --locked` plus eight compile-only smoke tests; T002 static workflow regression
 tests, aggregate-result simulations, actionlint, local Rust/SDD commands, and an actual pull request
@@ -126,6 +141,13 @@ late generations fail closed, no database rewrite is needed, and rollback preser
 and evidence. Test-first recovery, mismatch, immutability, replay, and CLI gates are mandatory before
 acceptance. No constitution exception is requested.
 
+T040 passes the design gate under principles I–VIII. Domain/storage own every registry mutation, exact
+contracts and ADR-004 precede implementation, and the external optimizer receives only bounded staged
+input with no credential environment or state authority. Independent evaluation embeds its versioned
+benchmark and is rechecked by the durable promotion boundary. Migration/concurrency recovery, timeout,
+rejection, exact-hash rollback, test-first fixtures, and executed evidence are mandatory. No production
+optimizer, model quality, or final independent MVP verdict is claimed.
+
 ## Research and Design Artifacts
 
 - [Research](research.md): sources, versions, licenses, decisions, data boundaries, and failures.
@@ -136,6 +158,8 @@ acceptance. No constitution exception is requested.
 - [ADR-001](decisions/ADR-001.md): Rust ownership and adapter boundaries.
 - [ADR-002](decisions/ADR-002.md): T020 execution-only CLI, provider contracts, and composition boundary.
 - [ADR-003](decisions/ADR-003.md): T030 recovery, evaluator composition, and immutable evidence.
+- [ADR-004](decisions/ADR-004.md): T040 registry migration, bounded SkillOpt adapter, independent benchmark
+  evaluation, reproducible decisions, and exact-hash rollback.
 - [Quickstart](quickstart.md): clean-checkout T000 bootstrap and validation.
 
 ## Project Structure
@@ -150,7 +174,7 @@ acceptance. No constitution exception is requested.
 .github/workflows/ci.yml    # T002/T003 reusable required Rust/SDD gates and aggregate result
 .github/workflows/release.yml # T003 tagged reproducible build and gated publication
 docs/{sdd-bootstrap,sdd,ci,release}.md
-scripts/{validate-sdd,validate_sdd.py,validate_local_execution.py,release.py}
+scripts/{validate-sdd,validate_sdd.py,validate_local_execution.py,validate_verification.py,validate_skillopt.py,release.py}
 tests/{test_validate_sdd,test_ci_workflow,test_release_workflow}.py
 release.toml                 # CLI package, binary, target, and tag policy
 CHANGELOG.md                 # versioned release notes source
@@ -174,13 +198,17 @@ crates/
   worktree/           # T020 canonical Git worktree lifecycle and guarded writes
   providers/          # T020 adapters plus T030 reusable bounded command lifetime
   harnesses/          # T020 structured planner, worker, and reviewer roles
-  evaluator/          # T030 independent fixture checks, immutable evidence, and replay
-  skills/             # T001 boundary; registry and promotion in T040
-  api/                # T001 library boundary
+  evaluator/          # T030 run verification plus T040 independent skill evaluation
+  skills/             # T040 immutable registry and experiment composition
+  skillopt-adapter/   # T040 bounded staged process adapter and deterministic fixture
+  api/                # T001 library boundary plus T040 skill application commands
   cli/                # T001 binary boundary; operator commands in later tasks
 migrations/0001_initial.sql # canonical T010 event/projection/idempotency schema
+migrations/0002_skills.sql  # canonical T040 immutable registry and decision schema
 crates/storage/src/initial_migration.sql # package-local copy checked byte-for-byte by Python regression
+crates/storage/src/skill_migration.sql # packaged migration-2 copy checked byte-for-byte
 verification-packs/fixture-checks.json # canonical T030 pack manifest; packaged copy is sync-tested
+benchmarks/skill-fixture.json       # canonical T040 training/held-out deterministic evaluation manifest
 Cargo.toml              # workspace members, edition 2024, resolver 3, and Rust 1.101.0 MSRV
 Cargo.lock              # workspace-only lock file; no third-party Rust dependencies
 rust-toolchain.toml     # stable Rust 1.101.0 with rustfmt and clippy
@@ -223,7 +251,13 @@ second prose dependency list.
    audit, and pause/resume/cancel before coordinator implementation. Then test candidate mismatch, failed
    check/review blocking, evidence immutability, prepared-file recovery, and full hash replay before the
    evaluator/final gate. Compose `sintera run` only after both library paths pass; preserve `execute`.
-10. Implement T040 skill optimization and promotion only after execution evidence is available.
+10. Implement T040 test-first in dependency order: migration-2 domain/registry and concurrent pointer
+    fixtures; then exact adapter schema/path/input/output/lifetime tests; then independent benchmark
+    evaluation, rejection, promotion, and rollback. Pin actual local runs to their registered baseline,
+    expose only the contracted API/CLI decisions, and keep optimizer self-reported metrics out of gates.
+11. Execute the complete T040 fixture matrix and decision replay, update checklists/evidence and
+    quickstart, run all locked Rust/SDD gates plus clean-export packaging, and obtain final PR CI before
+    considering T900. Do not claim an upstream SkillOpt installation or independent final MVP verdict.
 
 ## Compatibility and Migration
 
@@ -281,6 +315,13 @@ a prepared evidence file is never overwritten during retry. Rollback retains a c
 events and preserves all evidence/candidate objects rather than deleting them. Reverting code alone does
 not make old binaries authoritative for new terminal events.
 
+T040 applies migration 2 additively to existing version-1 stores. The pre-implementation SkillOpt input
+contract gains `max_input_bytes`; no released adapter is broken because this change precedes its first
+implementation. Benchmark and skillopt evidence contracts are additive. Existing execution events remain
+unchanged while newly admitted local runs include registered skill/evaluator identities. Rollback needs a
+migration-2-compatible reader and must preserve immutable versions and decisions; it must not rewrite the
+registry or remove history to satisfy older code.
+
 ## Test Strategy
 
 | FR/SC | Test level | Fixture or command | Expected result |
@@ -293,7 +334,7 @@ not make old binaries authoritative for new terminal events.
 | FR-005–FR-008, FR-014–FR-015 / SC-004, SC-009 (T020 execution scope) | Contract, unit, security, and end-to-end fixture | Invalid provider versions/payloads, path and symlink escapes, output limits, process-tree timeout, heartbeat/lease replay, credential canary, and `sintera execute ... --wait` | Three structured roles complete; candidate is pinned; generated trajectories validate against trajectory.v1 and contain no canary; run remains `verifying` at the T020 boundary; T030 adds final evidence and recovery |
 | FR-005, FR-006, FR-008, FR-016 / SC-004–SC-005 (T010 foundation only) | Domain, transaction, migration, and restart replay | Exhaustive allowed/forbidden transition tables, duplicate/unknown/cyclic graphs, claim/retry budgets, stale session and lease rules, atomic rollback, repeated event/request IDs, file reopen, sequence gap and hash mutation | All valid edges pass; every invalid edge returns its stable code; graph admission is deterministic; duplicate submissions do not mutate state; replay equals projections or stops on corruption; end-to-end SC-004/SC-005 remain pending |
 | FR-011–FR-015 / SC-006–SC-007, SC-009 | T030 contract, security, evidence, and CLI | Candidate mismatch in every record, stale result reuse, rejected review, failed check, pack/source hash drift, bounded Git timeout, artifact/evidence mutation, prepared-file restart, full event/hash replay, canary scan, and `sintera run` | Every mismatched revision fails; only passed checks plus approved distinct review complete; all declared hashes and terminal decision replay; failed verification returns nonzero and persists failure evidence; no canary persists |
-| FR-016–FR-019 / SC-008 | Later adapter and evaluation | Improving, regressed, malformed, timeout, and rollback fixtures | Only a passing candidate promotes; rollback restores hash |
+| FR-016–FR-019 / SC-008–SC-009 | T040 domain, migration, adapter, independent evaluation, security, API/CLI, and replay | Immutable content/current history, concurrent promotion, malformed/unknown/oversized/path/timeout/canary inputs, improving/regressed/tied/unchanged/missing-baseline/insufficient-data candidates, exact-hash rollback, decision hash replay, and `skill promote`/`skill rollback` | Invalid output never imports; only independently improving candidates promote; previous current survives every rejection; rollback and evidence reproduce exact hashes; no optimizer canary or storage authority |
 | FR-020 / SC-002 | Pull request and negative workflow | Static YAML/actionlint checks; all aggregate result combinations; actual PR Rust/SDD jobs; `main` ruleset inspection | All required commands run with locks/caches; any non-success dependency fails the aggregate; the required context is enforced and remote checks are green |
 | FR-020–FR-021 / SC-010 | Release unit, static workflow, and live rehearsal | Invalid tags/changelog, deterministic archive fixtures, actionlint, two local builds, successful and `.gate-failure` test-tag runs, crates dry-run, absent rehearsal releases | Both builds produce identical raw/archive SHA-256; every failed required check or injected gate prevents publication; rehearsal receives no registry credential and creates no release |
 
@@ -335,6 +376,13 @@ pack against temporary candidates and independently validate evidence with Pytho
 production credential, external evaluator, registry, or deployment is activated. Rollback follows ADR-003
 and preserves all new audit events and evidence even if older runtime code is restored.
 
+T040 rolls out through an ordinary pull request from current `main`. Tests use new temporary SQLite stores,
+canonical staging directories, and a real committed optimizer fixture with no credential or network service.
+Migration 1->2, failed atomic decisions, concurrent promotion, timeout/descendant cleanup, and every
+evaluation outcome execute locally before CI. No production optimizer, evaluator installation, hosted
+registry, or model endpoint is activated. Rollback follows ADR-004 and retains migration-2-compatible
+readers and all immutable decisions.
+
 ## Open Risks
 
 | Risk | Impact | Mitigation or explicit deferral |
@@ -363,6 +411,8 @@ and preserves all new audit events and evidence even if older runtime code is re
 | Evidence file and terminal event cannot share one filesystem/SQLite transaction | Crash leaves an incomplete acceptance package | Treat file alone as unprepared; validate/reuse identical content on retry; terminal event embeds the bundle and replay requires both |
 | Owner mutates read-only evidence or referenced artifacts | Stored evidence no longer proves the terminal decision | Do not claim OS immutability against the owner; fail replay on content, candidate, event, or artifact hash disagreement |
 | Packaged evaluator manifest drifts from review source or built-in code | Released binaries execute an unpinned check | Sync-test both manifests and hash manifest plus implementation source; run clean-export packaging and actual evidence replay |
+| Optimizer self-reports a passing score or a concurrent decision replaces current | Regressed or stale content becomes current | Ignore optimizer metrics, independently recompute the gate in the durable boundary, and compare the expected current version in an immediate transaction |
+| Migration 2 or decision replay loses immutable history | Rollback cannot reproduce prior content | Test upgrade/reopen/forced rollback, content/decision hash verification, and exact-hash rollback; retain compatible readers on code rollback |
 
 ## Evidence Requirements
 
@@ -396,6 +446,14 @@ Python `evidence-bundle.v1` validation, all artifact/event hashes, and repeated 
 Record full locked Rust/Python/SDD/format/Clippy/build gates, clean-export packaging and runtime checks,
 and final PR CI. SC-005, SC-006, and SC-007 can pass only after those results execute; SkillOpt promotion
 and an independent final MVP verdict remain outside this task.
+
+T040 evidence must record expected pre-implementation failures, migration 1->2 and immutable/current
+history, concurrent decisions, every malformed/unknown/oversized/path/timeout/canary adapter case, real
+optimizer process execution, all independent evaluation fixtures, exact-hash promotion/rollback and replay,
+API/CLI behavior, run identity pinning, and full locked Rust/Python/SDD/format/Clippy/build gates. Record
+clean-export migration/package sync and final PR CI. SC-008 and the optimizer portion of SC-009 pass only
+after those checks execute. The deterministic fixture proves mechanics only; an upstream SkillOpt
+installation, production model quality, and T900's independent verdict remain unclaimed.
 
 ## Complexity Tracking
 

@@ -11,13 +11,13 @@
 
 ## Later agent and SkillOpt evaluation
 
-- [ ] Benchmark manifest pins data splits, seed, skill version, evaluator version, and content hash.
+- [x] Benchmark manifest pins data splits, seed, skill version, evaluator version, and content hash.
 - [x] Deterministic fixture execution requires no external provider credential.
-- [ ] Baseline and candidate use the same benchmark and declared policy.
-- [ ] Improving, regressed, unchanged, malformed, and timed-out candidates have explicit outcomes.
-- [ ] Held-out validation is independent of the optimizer and precedes promotion.
-- [ ] Rollback restores the exact previous accepted skill hash.
+- [x] Baseline and candidate use the same benchmark and declared policy.
+- [x] Improving, regressed, unchanged, malformed, and timed-out candidates have explicit outcomes.
+- [x] Held-out validation is independent of the optimizer and precedes promotion.
+- [x] Rollback restores the exact previous accepted skill hash.
 - [x] Recovery and candidate-pinning fixtures meet their 100% stale-result rejection criteria.
 
-T000 does not execute a runtime benchmark or a skill optimization. Those checks remain pending and
-must not be inferred from static contract validation.
+T000 did not execute a runtime benchmark or skill optimization. T040 now executes the deterministic
+benchmark and real-process outcomes above; no production model-quality claim or final T900 verdict is inferred.

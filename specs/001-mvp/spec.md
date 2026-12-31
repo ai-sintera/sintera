@@ -1,9 +1,9 @@
 # Feature: Sintera MVP
 
-**Feature Branch**: `feat/t030-recovery-verification`
+**Feature Branch**: `feat/t040-skillopt`
 **Created**: 2026-12-27
-**Status**: T030 complete with executed local, clean-export, and PR #26 implementation CI evidence; T040 is next, T900 remains pending
-**Source**: `docs/architecture.md`, `docs/roadmap.md`, `docs/sdd.md`, tasks T000–T003, issue #8 (T010), issue #9 (T020), and issue #10 (T030)
+**Status**: T040 implementation and local clean-export checks pass; required PR CI passed on implementation and evidence commits; T900 remains pending
+**Source**: `docs/architecture.md`, `docs/roadmap.md`, `docs/sdd.md`, tasks T000–T003, issue #8 (T010), issue #9 (T020), issue #10 (T030), and issue #11 (T040)
 
 ## Problem
 
@@ -212,6 +212,9 @@ restores the previous accepted version.
 - Baseline and candidate runs use the same benchmark and policy unless an experiment ADR declares a
   controlled difference.
 - Promotion evidence includes baseline, candidate, and held-out scores plus the gate decision.
+- Optimizer-reported metrics MUST NOT satisfy independent evaluation. Decision evidence MUST embed the
+  versioned benchmark and exact immutable content hashes so replay recomputes the gate without launching
+  or trusting the optimizer.
 - T000 uses validator negative fixtures as its evaluation set; runtime benchmark execution remains
   pending until the corresponding later tasks.
 

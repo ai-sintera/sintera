@@ -143,6 +143,15 @@ fn deterministic_execution_persists_claims_heartbeats_candidate_and_valid_trajec
 
     assert_eq!(outcome.run.state, RunState::Verifying);
     assert!(outcome.run.finished_at.is_none());
+    let skill_version_id = outcome.run.skill_version_id.as_deref().unwrap();
+    assert!(skill_version_id.starts_with("fixture-skill-version-"));
+    assert!(
+        outcome
+            .run
+            .evaluator_version_id
+            .as_deref()
+            .is_some_and(|id| id.starts_with("fixture-checks@"))
+    );
     let candidate = outcome.run.candidate_revision.as_deref().unwrap();
     assert_eq!(candidate.len(), 40);
     assert_eq!(outcome.tasks.len(), 3);
@@ -175,6 +184,14 @@ fn deterministic_execution_persists_claims_heartbeats_candidate_and_valid_trajec
     );
 
     let store = Store::open(&outcome.database_path).unwrap();
+    assert_eq!(
+        store
+            .skill_version(skill_version_id)
+            .unwrap()
+            .unwrap()
+            .content,
+        sintera_skills::FIXTURE_SKILL_CONTENT
+    );
     let projected = store.snapshot(&outcome.run.id).unwrap();
     let replayed = store.replay_run(&outcome.run.id).unwrap();
     assert_eq!(projected, replayed);

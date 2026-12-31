@@ -1,6 +1,6 @@
 # Data Model: Sintera MVP
 
-**Status**: T010 implements Run, Task, AgentSession, Lease, events, and replay; T020 adds local execution orchestration without a storage migration; T030 adds resumable recovery and immutable evidence on migration version 1; Skill and Experiment behavior remains assigned to T040
+**Status**: T040 implements migration version 2 for immutable Skill, SkillVersion, Experiment, and append-only decision projections; T010–T030 run/event/evidence behavior remains unchanged
 
 ## Identity and common rules
 
@@ -99,7 +99,7 @@ optional request ID, payload, relevant revisions, previous event hash, and event
 ## Skill, SkillVersion, and Experiment
 
 A skill has a stable ID and name and points to the current accepted version. A skill version has an
-immutable content hash, optional parent, version label, and one of these states:
+immutable content hash, optional parent, version label, exact UTF-8 content, and one of these states:
 
 ```text
 candidate -> accepted
@@ -116,12 +116,35 @@ seed:
 
 ```text
 draft -> baseline -> optimizing -> validating -> promoted
-validating -> rejected
+optimizing -> rejected          # malformed, timed-out, or unauthorized adapter output
+validating -> rejected          # independent evaluation gate failed
 baseline|optimizing|validating -> failed
 ```
 
 `promoted` and `rejected` are terminal. A missing baseline or held-out result cannot reach
-`promoted`.
+`promoted`. Experiment identity, skill, baseline, split manifests, and seed are immutable; a candidate and
+independent evaluation may each be attached once. A new experiment requires its baseline to be current;
+resume permits an accepted or superseded lineage baseline. Rejection never requires the original baseline
+to remain current and never changes an unrelated current pointer. A crashed failed `validating` experiment
+resumes into rejection rather than remaining terminal-looking without a decision. An improving evaluation
+leaves the experiment `validating` until the separate promotion decision, which rechecks expected current
+in one immediate transaction. Adapter rejection may have no candidate version.
+
+`SkillBenchmark` identifies the skill and baseline, training and held-out manifest hashes and cases,
+minimum held-out case count, required training trajectory count, seed, evaluator ID/version/model/content
+hash, metric direction, minimum improvement, and canonical content hash. Held-out manifest hash is SHA-256
+over canonical cases; training manifest and bundle hashes plus staged trajectory count bind actual inputs. `SkillEvaluation` embeds that complete benchmark, exact
+baseline/candidate and training bundle hashes, optimizer name/version/model/process hash, independently
+computed baseline/candidate training and held-out scores, gate failures, and creation/content hashes.
+Optimizer-reported metrics never populate these scores.
+
+`SkillDecision` is append-only evidence with a stable decision ID, optional experiment, skill, decision
+(`promoted`, `rejected`, or `rolled_back`), reason code, previous/current and target identities, optional
+target content hash, optional independent evaluation, creation timestamp, and canonical content hash.
+Promotion requires a passing evaluation; rollback requires a previously accepted superseded target and its
+exact hash. Rejection may omit evaluation when adapter admission failed. Decision replay follows insertion
+order, verifies nested hashes, document/column lineage and experiment transitions, and recomputes every
+version status and current pointer without running the optimizer.
 
 ## EvidenceBundle
 
@@ -151,7 +174,7 @@ A terminal event without the identical valid evidence file is incomplete and fai
 | Submit late result | Candidate-pinned rejection audit event without projection mutation | Session ID, generation, and result ID |
 | Pin candidate | Run transition to verification and candidate event | Run ID plus candidate revision |
 | Record check/review | Candidate-pinned records embedded with the evidence and terminal event | Run ID, candidate, check/review ID |
-| Promote or roll back | Skill pointer, version state, gate decision, event | Experiment or decision ID |
+| Promote, reject, or roll back | Skill pointer, version states, experiment, and append-only gate decision | Stable experiment/decision ID and expected current version; one immediate transaction |
 
 T020 computes `Run.worktree_path` before the initial Run projection and never changes it afterward.
 `AgentSession.process_id` is likewise fixed before its initial projection. Each claim persists the Task,
@@ -175,6 +198,14 @@ only a terminal Run projection. `Store.events` exposes the verified hash chain f
 new projection table or migration is introduced. The built-in fixture evaluator uses the existing
 bounded provider process implementation for fixed local Git commands; arbitrary evaluator commands are
 not admitted.
+
+T040 leaves the run-scoped event envelope unchanged and adds migration 2 with `skills`, `skill_versions`,
+`experiments`, and `skill_decisions`. Skill decisions use their own immutable content-hashed documents
+rather than pretending that a skill experiment is a Git run. SQLite columns mirror identity/state and
+JSON document guards plus read-time checks cross-check content, parent, status, and creation metadata for
+tampering; parent chains must remain within one skill, acyclic, and nondecreasing in time. Current-version
+compare and transition updates commit atomically with decision insertion. Migration-version-2 readers are required
+for rollback after registry data exists; old code must not delete or rewrite these records.
 
 ## Initial error codes
 

@@ -245,7 +245,7 @@ fn complete_claimed_task(
 fn migration_is_versioned_and_file_storage_uses_wal() {
     let database = TestDatabase::new("migration");
     let store = Store::open(database.path()).unwrap();
-    assert_eq!(store.migration_version().unwrap(), 1);
+    assert_eq!(store.migration_version().unwrap(), 2);
     assert_eq!(store.journal_mode().unwrap().to_lowercase(), "wal");
 }
 

@@ -113,8 +113,10 @@ jobs:
       - name: Validate generated runtime contracts
         run: |
           cargo build -p sintera-cli --locked
+          cargo build -p sintera-skills --bin sintera-skillopt-experiment-fixture --locked
           uv run --frozen --group sdd python -I scripts/validate_local_execution.py --binary target/debug/sintera
           uv run --frozen --group sdd python -I scripts/validate_verification.py --binary target/debug/sintera
+          uv run --frozen --group sdd python -I scripts/validate_skillopt.py --binary target/debug/sintera --fixture-binary target/debug/sintera-skillopt-experiment-fixture
 
   sdd:
     name: SDD contracts and architecture

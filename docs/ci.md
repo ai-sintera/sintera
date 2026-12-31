@@ -11,7 +11,7 @@ workflow changes no runtime behavior and needs no provider credentials.
 
 | Job | GitHub check | Commands and behavior |
 |---|---|---|
-| `rust` | `Rust quality and tests` | Installs Rust 1.101.0 plus pinned uv/Python, restores Cargo caches, runs `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, and `cargo test --workspace --all-features --locked`. It then builds the CLI and executes both runtime oracles. `validate_local_execution.py` validates the execution-only run and three generated trajectories against JSON Schemas, recomputes SHA-256, and scans for a credential canary. `validate_verification.py` runs `sintera run`, validates `evidence-bundle.v1`, verifies the complete SQLite event hash chain and terminal event/file equality, replays every artifact/check/review/bundle hash, and checks read-only evidence and redaction. |
+| `rust` | `Rust quality and tests` | Installs Rust 1.101.0 plus pinned uv/Python, restores Cargo caches, runs `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, and `cargo test --workspace --all-features --locked`. It then builds the CLI and executes all three runtime oracles. `validate_local_execution.py` validates the execution-only run and three generated trajectories against JSON Schemas, recomputes SHA-256, and scans for a credential canary. `validate_verification.py` runs `sintera run`, validates `evidence-bundle.v1`, verifies the complete SQLite event hash chain and terminal event/file equality, replays every artifact/check/review/bundle hash, and checks read-only evidence and redaction. `validate_skillopt.py` runs eight real optimizer-process experiments plus CLI promotion/rollback, independently replays scores and decision hashes from SQLite, and checks immutable triggers, Landlock/seccomp isolation, and credential isolation. Landlock and seccomp use the existing Linux kernel/libc boundary and need no extra runtime package. Evidence binds the optimizer executable hash. |
 | `sdd` | `SDD contracts and architecture` | Installs uv 0.13.15 and Python 3.11.14, runs `uv lock --check`, `./scripts/validate-sdd`, and `uv run --frozen --group sdd python -I -m unittest discover -s tests -v`. The validator covers contracts, examples, the architecture manifest, and FR/SC traceability. |
 | `required` | `Required PR checks` | Runs after both dependencies for every result. It succeeds only when both results are exactly `success`; `failure`, `cancelled`, and `skipped` fail closed. |
 
@@ -66,8 +66,10 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-features --locked
 cargo build -p sintera-cli --locked
+cargo build -p sintera-skills --bin sintera-skillopt-experiment-fixture --locked
 uv run --frozen --group sdd python -I scripts/validate_local_execution.py --binary target/debug/sintera
 uv run --frozen --group sdd python -I scripts/validate_verification.py --binary target/debug/sintera
+uv run --frozen --group sdd python -I scripts/validate_skillopt.py --binary target/debug/sintera --fixture-binary target/debug/sintera-skillopt-experiment-fixture
 
 uv lock --check
 ./scripts/validate-sdd

@@ -11,6 +11,12 @@ serde_json = "=1.0.157"
 
 [dev-dependencies]
 serde_json = "=1.0.157"
+sintera-domain = { path = "../domain", version = "0.1.0" }
+sintera-skills = { path = "../skills", version = "0.1.0" }
+sintera-skillopt-adapter = { path = "../skillopt-adapter", version = "0.1.0" }
+sintera-storage = { path = "../storage", version = "0.1.0" }
+sha2 = "=0.10.9"
+time = "=0.3.55"
 
 [[bin]]
 name = "sintera"

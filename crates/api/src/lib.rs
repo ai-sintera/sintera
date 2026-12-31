@@ -4,8 +4,8 @@ use std::fmt;
 use std::path::PathBuf;
 
 use sintera_coordinator::{Coordinator, Finalization, VerificationRequest};
-pub use sintera_domain::RunState;
 use sintera_domain::{DomainError, ErrorCode, OffsetDateTime};
+pub use sintera_domain::{RunState, SkillManifest};
 use sintera_runner::{ExecutionOutcome, LocalExecutionConfig, Redactor, execute_deterministic};
 
 #[derive(Debug, Clone)]
@@ -112,5 +112,43 @@ pub fn run(request: ExecuteLocalRequest) -> Result<RunLocalOutcome, ApiError> {
     Ok(RunLocalOutcome {
         execution,
         finalization,
+    })
+}
+
+pub fn skill_promote(repository: PathBuf, experiment_id: &str) -> Result<SkillManifest, ApiError> {
+    if experiment_id.trim().is_empty() {
+        return Err(ApiError {
+            code: ErrorCode::ContractValidationFailed,
+            message: "skill experiment identifier must be nonempty".to_owned(),
+        });
+    }
+    let mut store = sintera_skills::open_registry(&repository)?;
+    Ok(sintera_skills::promote_experiment(
+        &mut store,
+        experiment_id,
+    )?)
+}
+
+pub fn skill_rollback(
+    repository: PathBuf,
+    skill_id: &str,
+    target_version_id: &str,
+) -> Result<SkillManifest, ApiError> {
+    if skill_id.trim().is_empty() || target_version_id.trim().is_empty() {
+        return Err(ApiError {
+            code: ErrorCode::ContractValidationFailed,
+            message: "skill and rollback target identifiers must be nonempty".to_owned(),
+        });
+    }
+    let mut store = sintera_skills::open_registry(&repository)?;
+    sintera_skills::rollback_skill(&mut store, skill_id, target_version_id).map_err(|error| {
+        if error.code() == ErrorCode::InvalidTransition {
+            ApiError {
+                code: ErrorCode::PolicyDenied,
+                message: error.message().to_owned(),
+            }
+        } else {
+            error.into()
+        }
     })
 }

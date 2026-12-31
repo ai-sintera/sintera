@@ -36,8 +36,9 @@
     "limits": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["max_patch_bytes", "max_output_bytes", "timeout_seconds"],
+      "required": ["max_input_bytes", "max_patch_bytes", "max_output_bytes", "timeout_seconds"],
       "properties": {
+        "max_input_bytes": {"type": "integer", "minimum": 1},
         "max_patch_bytes": {"type": "integer", "minimum": 1},
         "max_output_bytes": {"type": "integer", "minimum": 1},
         "timeout_seconds": {"type": "integer", "minimum": 1}
@@ -64,7 +65,7 @@
     },
     "held_out_manifest_hash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
     "seed": 42,
-    "limits": {"max_patch_bytes": 65536, "max_output_bytes": 131072, "timeout_seconds": 60},
+    "limits": {"max_input_bytes": 1048576, "max_patch_bytes": 65536, "max_output_bytes": 131072, "timeout_seconds": 60},
     "output_path": "staged/experiment-001/output",
     "created_at": "2026-12-27T00:00:00Z"
   }],

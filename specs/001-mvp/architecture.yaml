@@ -72,6 +72,7 @@ modules:
       - crates/worktree/
       - crates/providers/
       - crates/harnesses/
+      - crates/skills/
   - path: crates/evaluator/
     status: new
     purpose: Independent candidate checks, content-pinned packs, immutable evidence, and replay
@@ -85,15 +86,21 @@ modules:
     mayImport:
       - crates/domain/
       - crates/storage/
+      - crates/skillopt-adapter/
+      - crates/evaluator/
   - path: crates/skillopt-adapter/
     status: new
     purpose: Bounded SkillOpt process integration through staged redacted files
     mayImport:
       - crates/domain/
-      - crates/storage/
+      - crates/providers/
   - path: verification-packs/
     status: new
     purpose: Content-pinned built-in deterministic evaluator pack manifests
+    mayImport: []
+  - path: benchmarks/
+    status: new
+    purpose: Version-pinned training and held-out skill evaluation manifests
     mayImport: []
   - path: crates/api/
     status: new
@@ -149,6 +156,14 @@ contracts:
     kind: json-schema
     status: new
     path: specs/001-mvp/contracts/skillopt-output.v1.json
+  - id: skill-benchmark.v1
+    kind: json-schema
+    status: new
+    path: specs/001-mvp/contracts/skill-benchmark.v1.json
+  - id: skillopt-evidence.v1
+    kind: json-schema
+    status: new
+    path: specs/001-mvp/contracts/skillopt-evidence.v1.json
   - id: evaluator-pack.v1
     kind: json-schema
     status: new

@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -10,6 +11,7 @@ use std::os::unix::process::CommandExt;
 
 use sintera_domain::{DomainError, DomainResult, ErrorCode};
 
+use crate::sandbox::Sandbox;
 use crate::{Provider, ProviderRequest, ProviderResponse};
 
 const DEFAULT_STDOUT_LIMIT: usize = 1024 * 1024;
@@ -27,6 +29,7 @@ pub struct BoundedCommand {
     timeout: Duration,
     stdout_limit: usize,
     stderr_limit: usize,
+    sandbox: Option<Arc<Sandbox>>,
 }
 
 #[derive(Debug)]
@@ -71,6 +74,7 @@ impl BoundedCommand {
             timeout: Duration::from_secs(30),
             stdout_limit: DEFAULT_STDOUT_LIMIT,
             stderr_limit: DEFAULT_STDERR_LIMIT,
+            sandbox: None,
         })
     }
 
@@ -95,6 +99,23 @@ impl BoundedCommand {
         self
     }
 
+    /// Apply Landlock filesystem rules and seccomp network denial in the child process.
+    /// Unsupported kernels fail before process launch.
+    pub fn with_filesystem_sandbox(
+        mut self,
+        staging_root: impl AsRef<Path>,
+        output_directory: &str,
+        training_files: &[(String, Vec<u8>)],
+    ) -> DomainResult<Self> {
+        self.sandbox = Some(Sandbox::new(
+            &self.program,
+            staging_root.as_ref(),
+            output_directory,
+            training_files,
+        )?);
+        Ok(self)
+    }
+
     pub fn execute(&self) -> DomainResult<BoundedCommandOutput> {
         if self.stdin.len() > MAX_STDIN {
             return Err(DomainError::validation(
@@ -112,11 +133,17 @@ impl BoundedCommand {
             .stderr(Stdio::piped());
         #[cfg(unix)]
         command.process_group(0);
+        #[cfg(target_os = "linux")]
+        if let Some(sandbox) = &self.sandbox {
+            let sandbox = Arc::clone(sandbox);
+            // SAFETY: the closure performs only descriptor/syscall operations in the forked child.
+            unsafe { command.pre_exec(move || sandbox.apply()) };
+        }
 
-        let child = command.spawn().map_err(|_| {
+        let child = command.spawn().map_err(|error| {
             DomainError::new(
                 ErrorCode::ExecutionFailed,
-                "command process could not be spawned",
+                format!("command process could not be spawned: {error}"),
             )
         })?;
         let mut guard = ChildGuard::new(child);
@@ -184,12 +211,12 @@ impl BoundedCommand {
                 "command exceeded its monotonic deadline; its process group was terminated",
             ));
         }
-        if supervision_failed
-            || stdin_result.is_err()
-            || !stdin_result.unwrap().is_ok()
-            || stdout_result.is_err()
-            || stderr_result.is_err()
-        {
+        let stdin_failed = match stdin_result {
+            Ok(Ok(())) => false,
+            Ok(Err(error)) => error.kind() != std::io::ErrorKind::BrokenPipe,
+            Err(_) => true,
+        };
+        if supervision_failed || stdin_failed || stdout_result.is_err() || stderr_result.is_err() {
             return Err(DomainError::new(
                 ErrorCode::ExecutionFailed,
                 "command process I/O or supervision failed",

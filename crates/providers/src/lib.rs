@@ -3,6 +3,7 @@
 mod contract;
 mod deterministic;
 mod process;
+mod sandbox;
 
 pub use contract::{
     ProviderMessage, ProviderMessageRole, ProviderRequest, ProviderResponse, ProviderReview,

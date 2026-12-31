@@ -3,7 +3,10 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use sintera_api::{ExecuteLocalRequest, RunState, execute, run};
+use sintera_api::{
+    ApiError, ExecuteLocalRequest, RunState, SkillManifest, execute, run, skill_promote,
+    skill_rollback,
+};
 
 fn main() {
     std::process::exit(dispatch(std::env::args_os().skip(1).collect()));
@@ -11,13 +14,16 @@ fn main() {
 
 fn dispatch(arguments: Vec<OsString>) -> i32 {
     let Some(command) = arguments.first().and_then(|value| value.to_str()) else {
-        eprintln!("usage: sintera execute|run --repository <path> --brief <text> [--wait]");
+        eprintln!(
+            "usage: sintera execute|run --repository <path> --brief <text> [--wait]; sintera skill promote|rollback ..."
+        );
         return 2;
     };
     match command {
         "execute" => execute_command(&arguments[1..]),
         "run" => run_command(&arguments[1..]),
-        "status" | "pause" | "resume" | "cancel" | "skill" => {
+        "skill" => skill_command(&arguments[1..]),
+        "status" | "pause" | "resume" | "cancel" => {
             eprintln!("this operator command belongs to a later runtime task");
             4
         }
@@ -91,6 +97,122 @@ fn run_command(arguments: &[OsString]) -> i32 {
                 }
             }
         }
+        Err(error) => {
+            eprintln!("{error}");
+            error.exit_code()
+        }
+    }
+}
+
+fn skill_command(arguments: &[OsString]) -> i32 {
+    let Some(command) = arguments.first().and_then(|value| value.to_str()) else {
+        eprintln!(
+            "usage: sintera skill promote <experiment-id> [--json]; sintera skill rollback <skill-id> --to <version-id> [--json]"
+        );
+        return 2;
+    };
+    match command {
+        "promote" => skill_promote_command(&arguments[1..]),
+        "rollback" => skill_rollback_command(&arguments[1..]),
+        _ => {
+            eprintln!("unknown skill command; expected promote or rollback");
+            2
+        }
+    }
+}
+
+fn skill_promote_command(arguments: &[OsString]) -> i32 {
+    let mut experiment_id: Option<String> = None;
+    let mut json_seen = false;
+    for argument in arguments {
+        match argument.to_str() {
+            Some("--json") if !json_seen => json_seen = true,
+            Some(value) if !value.starts_with("--") && experiment_id.is_none() => {
+                experiment_id = Some(value.to_owned());
+            }
+            _ => {
+                eprintln!("usage: sintera skill promote <experiment-id> [--json]");
+                return 2;
+            }
+        }
+    }
+    let Some(experiment_id) = experiment_id else {
+        eprintln!("usage: sintera skill promote <experiment-id> [--json]");
+        return 2;
+    };
+    if experiment_id.trim().is_empty() {
+        eprintln!("experiment identifier must be nonempty");
+        return 2;
+    }
+    let repository = match std::env::current_dir() {
+        Ok(repository) => repository,
+        Err(_) => {
+            eprintln!("execution_failed: current repository is unavailable");
+            return 4;
+        }
+    };
+    print_skill_result(skill_promote(repository, &experiment_id))
+}
+
+fn skill_rollback_command(arguments: &[OsString]) -> i32 {
+    let mut skill_id: Option<String> = None;
+    let mut target_version_id: Option<String> = None;
+    let mut json_seen = false;
+    let mut index = 0;
+    while index < arguments.len() {
+        match arguments[index].to_str() {
+            Some("--json") if !json_seen => {
+                json_seen = true;
+                index += 1;
+            }
+            Some("--to") if target_version_id.is_none() && index + 1 < arguments.len() => {
+                let Some(value) = arguments[index + 1].to_str() else {
+                    eprintln!("--to must be valid UTF-8");
+                    return 2;
+                };
+                target_version_id = Some(value.to_owned());
+                index += 2;
+            }
+            Some(value) if !value.starts_with("--") && skill_id.is_none() => {
+                skill_id = Some(value.to_owned());
+                index += 1;
+            }
+            _ => {
+                eprintln!("usage: sintera skill rollback <skill-id> --to <version-id> [--json]");
+                return 2;
+            }
+        }
+    }
+    let (Some(skill_id), Some(target_version_id)) = (skill_id, target_version_id) else {
+        eprintln!("usage: sintera skill rollback <skill-id> --to <version-id> [--json]");
+        return 2;
+    };
+    if skill_id.trim().is_empty() || target_version_id.trim().is_empty() {
+        eprintln!("skill and rollback target identifiers must be nonempty");
+        return 2;
+    }
+    let repository = match std::env::current_dir() {
+        Ok(repository) => repository,
+        Err(_) => {
+            eprintln!("execution_failed: current repository is unavailable");
+            return 4;
+        }
+    };
+    print_skill_result(skill_rollback(repository, &skill_id, &target_version_id))
+}
+
+fn print_skill_result(result: Result<SkillManifest, ApiError>) -> i32 {
+    match result {
+        Ok(manifest) => match serde_json::to_string_pretty(&manifest) {
+            Ok(json) => {
+                println!("{json}");
+                0
+            }
+            Err(_) => {
+                eprintln!("execution_failed: skill manifest could not be serialized");
+                4
+            }
+        },
         Err(error) => {
             eprintln!("{error}");
             error.exit_code()
