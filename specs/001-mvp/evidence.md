@@ -699,8 +699,8 @@ orchestration, final independent verification/evidence, and benchmark evidence r
 - **Implementation CI passed**: [run 52987012541](https://github.com/ai-sintera/sintera/actions/runs/52987012541),
   commit `adb0d84`, passed all four required checks: `Rust quality and tests`, `SDD contracts and architecture`,
   `Workspace test results`, and `Required PR checks`. The Landlock-based SkillOpt runtime oracle passed.
-- **Evidence-only follow-up**: this documentation update is subject to the same required workflow; its result
-  is reported at the PR rather than presumed from the implementation run.
+- **Evidence-only follow-up**: [run 52988058802](https://github.com/ai-sintera/sintera/actions/runs/52988058802),
+  commit `b072ff8`, also passed all four required checks, including the Landlock SkillOpt runtime oracle.
 
 ## Defects found and corrected during verification
 

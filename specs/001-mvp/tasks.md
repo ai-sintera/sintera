@@ -3,7 +3,7 @@
 **Feature**: `001-mvp`
 **Input**: `spec.md`, `research.md`, `data-model.md`, `architecture.yaml`, `contracts/`, `plan.md`
 **Source of process**: `docs/sdd.md`
-**Status**: T040.1–T040.4 and convergence T922–T937 implemented with executed local, clean-export, and implementation CI evidence; evidence-only follow-up CI remains pending; T900 remains pending
+**Status**: T040.1–T040.4 and convergence T922–T937 implemented with executed local, clean-export, implementation, and evidence CI evidence; T900 remains pending
 
 Every task has stable FR/SC references, exact write territory, dependencies, tests, acceptance, and an
 owner role. `[P]` marks disjoint work that can run in parallel after its dependencies complete.
@@ -542,7 +542,7 @@ fixtures, then roll back an accepted version and compare exact content hashes.
     no upstream SkillOpt installation, production model quality, or independent final MVP verdict is claimed
   - **Owner**: Verifier
   - **Evidence**: Passed locally, in clean export `.t040-verified.CKn3vE`, and on implementation PR #27 run
-    52987012541 with all four required checks green; evidence-only follow-up CI remains pending
+    52987012541 and on evidence-only run 52988058802 with all four required checks green on both runs
 
 **Checkpoint**: T040 preserves the original SkillOpt scope. SC-008 and SC-009 require executed
 adapter and held-out evidence, not static schema validation alone.

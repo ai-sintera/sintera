@@ -2,7 +2,7 @@
 
 **Feature Branch**: `feat/t040-skillopt`
 **Created**: 2026-12-27
-**Status**: T040 implementation and local clean-export checks pass; required PR CI passed on the implementation commit; evidence-only follow-up CI remains pending; T900 remains pending
+**Status**: T040 implementation and local clean-export checks pass; required PR CI passed on implementation and evidence commits; T900 remains pending
 **Source**: `docs/architecture.md`, `docs/roadmap.md`, `docs/sdd.md`, tasks T000–T003, issue #8 (T010), issue #9 (T020), issue #10 (T030), and issue #11 (T040)
 
 ## Problem
