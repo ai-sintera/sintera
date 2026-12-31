@@ -19,5 +19,6 @@
 - [x] Rollback restores the exact previous accepted skill hash.
 - [x] Recovery and candidate-pinning fixtures meet their 100% stale-result rejection criteria.
 
-T000 did not execute a runtime benchmark or skill optimization. T040 now executes the deterministic
-benchmark and real-process outcomes above; no production model-quality claim or final T900 verdict is inferred.
+T000 did not execute a runtime benchmark or skill optimization. T040 executes the deterministic
+benchmark and real-process outcomes above; no production model-quality claim is inferred. T900 independently
+reviewed the complete criterion set and rechecked the eight-mode/nine-decision oracle in a clean export.

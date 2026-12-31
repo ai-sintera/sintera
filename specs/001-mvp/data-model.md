@@ -179,7 +179,11 @@ A terminal event without the identical valid evidence file is incomplete and fai
 T020 computes `Run.worktree_path` before the initial Run projection and never changes it afterward.
 `AgentSession.process_id` is likewise fixed before its initial projection. Each claim persists the Task,
 AgentSession, and Lease with the same generation; heartbeat and lease renewal share one event transaction;
-successful output persists Task completion and lease release together. After the worker's Git commit,
+successful output persists Task completion and lease release together. A new `Ready -> Leased` claim also
+checks the run's active leased/running task count against `Run.concurrency_limit` inside the same immediate
+SQLite transaction. An over-limit claim returns `policy_denied` and rolls back its event and projections;
+an idempotent repeated claim returns the existing claim without consuming additional capacity. After the
+worker's Git commit,
 `Run.begin_verification` pins `Run.candidate_revision`; planner and worker trajectory finalization uses
 that same value. `Run.finished_at` remains null in T020's `verifying` outcome. Provider timeouts are
 execution failures and no late process output is accepted. Canonical trajectories are filesystem artifacts,

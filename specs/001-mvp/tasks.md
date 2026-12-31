@@ -3,7 +3,7 @@
 **Feature**: `001-mvp`
 **Input**: `spec.md`, `research.md`, `data-model.md`, `architecture.yaml`, `contracts/`, `plan.md`
 **Source of process**: `docs/sdd.md`
-**Status**: T040.1–T040.4 and convergence T922–T937 implemented with executed local, clean-export, implementation, and evidence CI evidence; T900 remains pending
+**Status**: T900 acceptance passed: independent source/artifact verdicts cover all 21 FR and 10 SC; local, clean-export, release, and required PR run 53000783221 checks passed 4/4; final evidence-only head receives its own required run
 
 Every task has stable FR/SC references, exact write territory, dependencies, tests, acceptance, and an
 owner role. `[P]` marks disjoint work that can run in parallel after its dependencies complete.
@@ -549,19 +549,19 @@ adapter and held-out evidence, not static schema validation alone.
 
 ## Phase 6: Final verification and review
 
-- [ ] T900 Verify all MVP exit criteria and obtain an independent verdict
+- [x] T900 Verify all MVP exit criteria and obtain an independent verdict
   - **FR**: FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-009, FR-010,
     FR-011, FR-012, FR-013, FR-014, FR-015, FR-016, FR-017, FR-018, FR-019, FR-020, FR-021
   - **SC**: SC-001, SC-002, SC-003, SC-004, SC-005, SC-006, SC-007, SC-008, SC-009, SC-010
   - **Input**: All completed tasks, checklists, and evidence
   - **Paths**: `specs/001-mvp/evidence.md`, `specs/001-mvp/checklists/`, documentation corrections only
-  - **Depends on**: T003, T030.1, T030.2, T040.3, T040.4
+  - **Depends on**: T003, T030.1, T030.2, T040.3, T040.4, T938
   - **Tests**: Clean-machine quickstart, full CI, recovery and hash replay, held-out evaluation, release
     rehearsal, security checklist, and independent artifact review
   - **Acceptance**: Every FR has implementation and tests, every SC has measured evidence, migration
     and rollback are tested, and an independent verifier records a passing verdict
   - **Owner**: Verifier
-  - **Evidence**: Pending
+  - **Evidence**: Passed; independent source/artifact verdicts and PR #28 run 53000783221 with 4/4 required checks green
 
 ## Traceability and Verification Matrix
 
@@ -572,7 +572,7 @@ adapter and held-out evidence, not static schema validation alone.
 | FR-003 | SC-003 | T000.3–T000.4, T000.6–T000.9 | FR/SC cross-artifact comparison and review | Passed; see `evidence.md` |
 | FR-004 | SC-004 | T000.10, T001 | Manifest imports, `cargo check --workspace`, and T020/T030 deterministic fixture | Passed locally through completed run and immutable evidence; see `evidence.md` T030 |
 | FR-005 | SC-004 | T010, T020 | Deterministic end-to-end fixture | Passed locally; candidate and final evidence verified by T030 |
-| FR-006 | SC-004 | T010, T020 | Cycle, duplicate, dependency, and concurrency tests | Passed locally; T030 requires the complete succeeded graph and replay |
+| FR-006 | SC-004 | T010, T020, T938 | Cycle, duplicate, dependency, and concurrency tests | Passed locally; T030 requires the complete succeeded graph and replay; T938 rejects over-limit claims and preserves replay |
 | FR-007 | SC-004, SC-009 | T020 | Worktree isolation and provider/harness contract tests | Passed locally; see `evidence.md` T020 and T911/T913 |
 | FR-008 | SC-005 | T010, T020, T030.1 | Lease generation, heartbeat, restart, and guarded result tests | Passed locally; T030 killed-worker/replacement and storage integrity evidence |
 | FR-009 | SC-005 | T030.1 | Killed-worker and restart fixture | Passed locally; no dangling lease and bounded attempts |
@@ -586,7 +586,7 @@ adapter and held-out evidence, not static schema validation alone.
 | FR-017 | SC-008 | T040.2 | Malformed, unknown, oversized, traversal, and timeout fixtures | Passed locally, including bubblewrap mount/network isolation, decoded secrets, and FIFO rejection |
 | FR-018 | SC-008 | T040.3 | Baseline and held-out improving/regressed fixtures | Passed locally and in independent Python runtime oracle; all eight modes pass |
 | FR-019 | SC-008 | T040.3 | Exact-hash rollback fixture | Passed locally and in independent runtime oracle; stale repeated promotion fails safely |
-| FR-020 | SC-002, SC-010 | T000.9, T001, T002, T003 | Required local, workspace, PR, and release gate results | Passed for T000–T003; see `evidence.md` and linked PR/release runs |
+| FR-020 | SC-002, SC-010 | T000.9, T001, T002, T003, T938, T900 | Required local, workspace, PR, and release gate results | Passed locally, in clean export, and on PR #28 run 53000783221 with 4/4 checks green |
 | FR-021 | SC-010 | T003 | Repeated source build, checksum comparison, failed-gate rehearsal | Passed; binary SHA-256 matched within and across both remote rehearsals; no rehearsal release exists |
 
 ## Dependencies and parallel opportunities
@@ -599,7 +599,7 @@ all T000 subtasks -> T000.11 -> T001 -> T002 -> T003
 T001 -> T010 -> T020 -> T030.0 -> T030.1 + T030.2
 T030.1 + T030.2 -> T030.3
 T030.1 + T030.2 -> T040.1 -> T040.2 -> T040.3 -> T040.4
-T003 + T030.1 + T030.2 + T040.3 + T040.4 -> T900
+T003 + T030.1 + T030.2 + T040.3 + T040.4 + T938 -> T900
 ```
 
 T000.3, T000.4, and T000.5 have disjoint primary paths after initialization. T000.7 and T000.10 are
@@ -671,3 +671,7 @@ by this plan.
 ## Phase 15: Convergence
 
 - [x] T937 Preserve the original training bundle root in private data-mount destinations per FR-017 and T936 (partial)
+
+## Phase 16: Convergence
+
+- [x] T938 Enforce Run.concurrency_limit across active leased/running task claims and add over-limit rejection and capacity-release regressions per FR-006 (partial)

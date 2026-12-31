@@ -5,7 +5,7 @@ SQLite storage behavior, the T020 deterministic local execution fixture, T030 re
 verification, and T040 SkillOpt evaluation and promotion. T020's additive `sintera execute` command stops
 in `verifying`; `sintera run` completes only after independent checks, review, immutable evidence, and
 replay. T040's optimizer fixture exercises a real bounded process and reproducible promotion/rollback.
-The final independent MVP verdict remains the T900 boundary.
+The final independent MVP source/artifact verdict and required delivery evidence are recorded under T900.
 
 ## Prerequisites
 
@@ -50,7 +50,7 @@ cargo test --workspace --locked
 Expected results:
 
 - `rustup show active-toolchain` reports `1.101.0` for the host platform.
-- Cargo checks all eleven workspace crates without updating `Cargo.lock`.
+- Cargo checks all twelve workspace crates without updating `Cargo.lock`.
 - The workspace suite passes, including domain/storage behavior, worktree/provider/harness security
   cases, local execution, killed-worker recovery, operator control, independent verification/evidence,
   and CLI fixtures. No external provider credential or service is used.
@@ -74,7 +74,7 @@ follow an explicit backup/recovery procedure rather than deleting the audit log.
 
 For the release packaging boundary, keep `migrations/0001_initial.sql` and
 `crates/storage/src/initial_migration.sql` byte-identical; the Python regression suite compares them.
-On a clean committed checkout, `cargo publish --workspace --dry-run --locked` verifies all eleven
+On a clean committed checkout, `cargo publish --workspace --dry-run --locked` verifies all twelve
 crates, including the packaged storage migration and the new execution crates.
 
 ## Check recovery and operator control
@@ -255,8 +255,8 @@ report; local success is not a substitute for those remote checks.
 2. Read `research.md` and `decisions/ADR-001.md` through `ADR-004.md` for sources and technical decisions.
 3. Inspect `architecture.yaml`, `data-model.md`, and `contracts/` before runtime implementation.
 4. Use `tasks.md` for dependency order and the verification matrix.
-5. Use `evidence.md` to distinguish executed T000–T003, T010, T020, T030, and T040 checks from the
-   final independent T900 verdict.
+5. Use `evidence.md` to distinguish executed T000–T003, T010, T020, T030, and T040 checks, T938
+   concurrency remediation, and the independent T900 source/delivery verdicts.
 
 ## Roll back the bootstrap
 

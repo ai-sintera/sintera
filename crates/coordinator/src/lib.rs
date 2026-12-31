@@ -147,6 +147,18 @@ impl Coordinator {
             });
         }
 
+        let active_claims = snapshot
+            .tasks
+            .iter()
+            .filter(|task| matches!(task.state, TaskState::Leased | TaskState::Running))
+            .count();
+        if existing.state == TaskState::Ready && active_claims >= run.concurrency_limit as usize {
+            return Err(DomainError::new(
+                ErrorCode::PolicyDenied,
+                "Run.concurrency_limit is exhausted by active task claims",
+            ));
+        }
+
         let mut graph = TaskGraph::restore(snapshot.tasks.clone())?;
         let generation =
             graph.claim_task(&request.task_id, &request.lease_id, &request.session_id)?;

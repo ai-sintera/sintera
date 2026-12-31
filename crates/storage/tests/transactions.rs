@@ -1577,3 +1577,61 @@ fn session_completion_requires_same_event_task_success() {
         AgentSessionState::Active
     );
 }
+
+#[test]
+fn durable_claim_rejects_active_tasks_above_run_concurrency_limit() {
+    let database = TestDatabase::new("concurrency-limit");
+    let mut store = Store::open(database.path()).unwrap();
+    let (projected_run, mut first) = admit_ready_task(&mut store, 2);
+    let mut second = task("task-2", "second");
+    second.transition_to(TaskState::Ready).unwrap();
+    store
+        .append_event(
+            NewEvent::new(
+                "event-second-ready",
+                "run-1",
+                "task.ready",
+                at(3),
+                "test",
+                BASE,
+            ),
+            ProjectionSet::default().with_task(second.clone()),
+        )
+        .unwrap();
+    claim_ready_task(&mut store, &projected_run, &mut first, 4, 30);
+
+    second.claim("lease-2", "session-2").unwrap();
+    let session = AgentSession::new(
+        "session-2",
+        "task-2",
+        1,
+        TaskRole::Worker,
+        "provider",
+        "model",
+        "worker",
+        at(5),
+    )
+    .unwrap();
+    let lease = Lease::new("lease-2", "task-2", "session-2", 1, at(30)).unwrap();
+    let before = store.snapshot("run-1").unwrap();
+    let event_count = store.event_count("run-1").unwrap();
+    let error = store
+        .append_event(
+            NewEvent::new(
+                "event-over-limit-claim",
+                "run-1",
+                "task.leased",
+                at(5),
+                "test",
+                BASE,
+            ),
+            ProjectionSet::default()
+                .with_task(second)
+                .with_session(session)
+                .with_lease(lease),
+        )
+        .unwrap_err();
+    assert_eq!(error.domain_code(), Some(ErrorCode::PolicyDenied));
+    assert_eq!(store.snapshot("run-1").unwrap(), before);
+    assert_eq!(store.event_count("run-1").unwrap(), event_count);
+}

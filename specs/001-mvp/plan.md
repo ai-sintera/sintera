@@ -1,6 +1,6 @@
 # Implementation Plan: Sintera MVP
 
-**Branch**: `feat/t040-skillopt` | **Date**: 2026-12-31 | **Spec**: [spec.md](./spec.md)
+**Branch**: `verify/t900-mvp-exit` | **Date**: 2026-12-31 | **Spec**: [spec.md](./spec.md)
 
 ## Summary
 
@@ -46,6 +46,14 @@ runtime execution files. A new benchmark manifest and independent evaluator reco
 optimizer metrics are never authoritative. Atomic compare-and-swap promotion, exact-hash rollback, run
 version pinning, and the contracted API/CLI commands complete the path. ADR-004 records the dependency,
 storage, evidence, recovery, and compatibility decisions.
+
+T938 closes the independent T900 source review's FR-006 blocker. Coordinator rejects new claims above the
+configured active-task limit without changing existing idempotent results; storage rechecks the resulting
+capacity inside the same immediate transaction after established identity/transition checks. Over-limit
+attempts return `policy_denied` without an event or projection mutation, while completion and recovery release
+capacity. T900 then repeats the full local and clean-export gates, release rehearsal, security/evaluation
+checklists, and independent source verdict before required PR CI. Production provider, registry, public-release,
+and model-quality non-goals remain unchanged.
 
 ## Technical Context
 
@@ -210,7 +218,7 @@ crates/storage/src/skill_migration.sql # packaged migration-2 copy checked byte-
 verification-packs/fixture-checks.json # canonical T030 pack manifest; packaged copy is sync-tested
 benchmarks/skill-fixture.json       # canonical T040 training/held-out deterministic evaluation manifest
 Cargo.toml              # workspace members, edition 2024, resolver 3, and Rust 1.101.0 MSRV
-Cargo.lock              # workspace-only lock file; no third-party Rust dependencies
+Cargo.lock              # locked workspace and third-party Rust dependencies
 rust-toolchain.toml     # stable Rust 1.101.0 with rustfmt and clippy
 ```
 
@@ -258,6 +266,12 @@ second prose dependency list.
 11. Execute the complete T040 fixture matrix and decision replay, update checklists/evidence and
     quickstart, run all locked Rust/SDD gates plus clean-export packaging, and obtain final PR CI before
     considering T900. Do not claim an upstream SkillOpt installation or independent final MVP verdict.
+12. Converge the independent T900 FR-006 finding as T938: reproduce over-limit claims before implementation,
+    enforce capacity in coordinator and durable storage without changing contracts, verify idempotency,
+    recovery/completion release, rollback, and replay, then rerun the complete local gate set.
+13. Resume T900 from the remediated immutable source. Repeat clean-checkout bootstrap, all runtime oracles,
+    packaging, release hashes and failed-gate evidence, and the independent artifact review. Record delivery
+    CI separately and mark T900 complete only after the required aggregate check passes.
 
 ## Compatibility and Migration
 
@@ -329,8 +343,8 @@ registry or remove history to satisfy older code.
 | FR-001 / SC-001 | Clean-checkout inspection | `uv sync --frozen --group sdd`, `specify integration status`, `./scripts/validate-sdd` | Exact integration and all required artifacts pass |
 | FR-002 / SC-002 | Unit and negative contract | Remove or corrupt copies of required artifacts and schemas | Every case fails and names the affected path |
 | FR-003 / SC-003 | Static traceability | Compare spec IDs with architecture, tasks, and verification matrix | No missing, duplicate, or unknown IDs |
-| FR-004 / FR-020 | Architecture and compile smoke | Validate manifest imports; `cargo check --workspace --locked`; `cargo test --workspace --locked` | Eight declared crates compile on Rust 1.101.0; eight smoke tests pass; no undeclared adapter ownership |
-| FR-005–FR-010 / SC-004–SC-005 | T030 Rust integration, recovery, and security | Kill a real fixture child before/after heartbeat, expire its durable lease, reopen SQLite, retire/requeue/reclaim, submit old and current generations, exhaust budgets, pause/resume, and cancel with a process terminator | Every killed worker is retired; no dangling lease or stale mutation; attempts never exceed budget; pause blocks claims; cancellation reaps children and releases leases |
+| FR-004 / FR-020 | Architecture and compile smoke | Validate manifest imports; `cargo check --workspace --locked`; `cargo test --workspace --locked` | All twelve declared crates compile on Rust 1.101.0; workspace behavior tests pass; no undeclared adapter ownership |
+| FR-005–FR-010 / SC-004–SC-005 | T030 Rust integration, recovery, and security | Kill a real fixture child before/after heartbeat, expire its durable lease, reopen SQLite, retire/requeue/reclaim, submit old and current generations, exhaust budgets, pause/resume, cancel with a process terminator, and attempt claims above the configured run limit | Every killed worker is retired; no dangling lease or stale mutation; attempts never exceed budget; pause blocks claims; cancellation reaps children and releases leases; over-limit claims return `policy_denied` without event/projection mutation and completion/recovery releases capacity |
 | FR-005–FR-008, FR-014–FR-015 / SC-004, SC-009 (T020 execution scope) | Contract, unit, security, and end-to-end fixture | Invalid provider versions/payloads, path and symlink escapes, output limits, process-tree timeout, heartbeat/lease replay, credential canary, and `sintera execute ... --wait` | Three structured roles complete; candidate is pinned; generated trajectories validate against trajectory.v1 and contain no canary; run remains `verifying` at the T020 boundary; T030 adds final evidence and recovery |
 | FR-005, FR-006, FR-008, FR-016 / SC-004–SC-005 (T010 foundation only) | Domain, transaction, migration, and restart replay | Exhaustive allowed/forbidden transition tables, duplicate/unknown/cyclic graphs, claim/retry budgets, stale session and lease rules, atomic rollback, repeated event/request IDs, file reopen, sequence gap and hash mutation | All valid edges pass; every invalid edge returns its stable code; graph admission is deterministic; duplicate submissions do not mutate state; replay equals projections or stops on corruption; end-to-end SC-004/SC-005 remain pending |
 | FR-011–FR-015 / SC-006–SC-007, SC-009 | T030 contract, security, evidence, and CLI | Candidate mismatch in every record, stale result reuse, rejected review, failed check, pack/source hash drift, bounded Git timeout, artifact/evidence mutation, prepared-file restart, full event/hash replay, canary scan, and `sintera run` | Every mismatched revision fails; only passed checks plus approved distinct review complete; all declared hashes and terminal decision replay; failed verification returns nonzero and persists failure evidence; no canary persists |
@@ -454,6 +468,16 @@ API/CLI behavior, run identity pinning, and full locked Rust/Python/SDD/format/C
 clean-export migration/package sync and final PR CI. SC-008 and the optimizer portion of SC-009 pass only
 after those checks execute. The deterministic fixture proves mechanics only; an upstream SkillOpt
 installation, production model quality, and T900's independent verdict remain unclaimed.
+
+T938 evidence must include the independent FR-006 failure, failing coordinator/storage regressions before the
+fix, capacity enforcement for both leased and running states, idempotent retry behavior, completion/recovery
+release, configured parallelism, durable rollback/event counts, and preservation of existing error precedence.
+Record the full local gates and distinguish the sequential durable regression from simultaneous-race evidence.
+
+T900 evidence must identify the reviewed remediation source, clean-export path and fresh toolchain/bootstrap,
+all measured FR/SC results, release source and matching hashes, the historical failed-publication run, and the
+independent reviewer identity/verdict and limitations. Required PR CI is a separate delivery gate. Do not mark
+T900 complete or claim the full MVP accepted while that aggregate check is missing, running, cancelled, or failed.
 
 ## Complexity Tracking
 

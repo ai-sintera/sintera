@@ -1,15 +1,17 @@
 # Evidence: Sintera MVP
 
-**Scope**: Executed T000 workflow bootstrap/validation, T001 Rust workspace, T002 pull request CI, T003 release rehearsal, T010 domain/durable-state checks, and T020 local execution/security fixtures
-**Verification date**: 2026-12-29
+**Scope**: Executed T000 workflow/bootstrap, T001 workspace, T002 CI, T003 release rehearsals, T010 domain/storage, T020 execution, T030 recovery/verification, T040 SkillOpt, T938 concurrency remediation, and T900 final source/delivery verification
+**Verification date**: 2026-12-31
 
 T001 adds executed compiler, workspace build, and compile-only smoke-test evidence. T002 adds live PR
 checks, and T003 adds local plus two remote release rehearsals. T010 adds deterministic four-entity
 transitions, dependency graphs, SQLite migration/transaction/idempotency checks, and verified restart
 replay. T020 adds deterministic local execution, isolated worktrees, versioned providers/harnesses,
-heartbeats, canonical redacted trajectories, and actual generated-schema verification. Recovery
-orchestration, final independent verification/evidence, and benchmark evidence remains pending in
-`tasks.md`; production registry publication and public rollback were not executed.
+heartbeats, canonical redacted trajectories, and actual generated-schema verification. T030 adds durable
+recovery and immutable candidate-pinned verification, and T040 adds isolated held-out SkillOpt decisions.
+T938 closes the independent FR-006 concurrency finding. T900 records the clean-export, release, security,
+evaluation, and independent source results separately from required delivery CI. Production registry
+publication and public rollback were not executed.
 
 ## Build and toolchain
 
@@ -701,6 +703,138 @@ orchestration, final independent verification/evidence, and benchmark evidence r
   `Workspace test results`, and `Required PR checks`. The Landlock-based SkillOpt runtime oracle passed.
 - **Evidence-only follow-up**: [run 52988058802](https://github.com/ai-sintera/sintera/actions/runs/52988058802),
   commit `b072ff8`, also passed all four required checks, including the Landlock SkillOpt runtime oracle.
+- **Final PR-head run**: [run 52988622735](https://github.com/ai-sintera/sintera/actions/runs/52988622735),
+  commit `91035d7c072a3661cd5fbe16a80807184e8b4dd0`, passed `Rust quality and tests`, `SDD contracts and
+  architecture`, `Workspace test results`, and `Required PR checks`. Its tree matched the subsequently merged
+  `main` revision `39ba9bd52f9f1e9604329f31da06f7b3e3bf460d`. PR #27 was merged without a T900 verdict.
+
+## T938 run-wide concurrency-limit enforcement
+
+### Finding and test-first reproduction
+
+- **Independent finding**: The first T900 reviewer verdict was **FAIL** for source
+  `39ba9bd52f9f1e9604329f31da06f7b3e3bf460d`: FR-006 required run-wide concurrency limits, but
+  `Coordinator::claim_task` did not count active `Leased`/`Running` tasks. The reviewer found the other
+  20 FR and all 10 SC supported, subject to this blocker. No final MVP pass was inferred from that partial result.
+- **Coordinator test-first command**: `cargo test -p sintera-coordinator --test recovery --locked
+  concurrency_limit` before implementation.
+- **Result**: Expected failure, 0/2 new tests passed. With `concurrency_limit=1`, a second independent
+  ready task received a new leased task, starting session, and active lease. The same tests cover idempotent
+  repeated claims, running-task capacity, completion/recovery release, and a valid limit of two.
+- **Storage test-first command**: `cargo test -p sintera-storage --test transactions --locked
+  durable_claim_rejects_active_tasks_above_run_concurrency_limit` before implementation.
+- **Result**: Expected failure. A direct durable projection append accepted the second active claim and
+  committed its event. The regression requires `policy_denied`, unchanged projections, and an unchanged
+  event count. An independent temporary reproduction outside the source checkout failed in the same way.
+
+### Implementation and executed results
+
+- **Guard**: Coordinator rejects only a new `Ready -> Leased` claim when active leased/running tasks already
+  meet `Run.concurrency_limit`; idempotent repeated claims retain their existing result. Storage independently
+  checks the post-transition active count inside the same immediate SQLite transaction after all pre-existing
+  identity/transition validations. An over-limit append rolls back its event and every projection. No public
+  contract, schema migration, dependency, or release setting changed.
+- **Targeted results**: Coordinator passed 11/11 tests across four suites; storage passed 35/35 across four
+  suites. The full pre-existing storage suite initially exposed an error-precedence conflict with
+  `lease_cannot_reference_a_session_from_another_task`; moving the capacity check after the existing identity
+  checks restored `lease_lost` and all storage tests passed on rerun.
+- **Full local gates**: `cargo fmt --all --check`; Clippy with `-D warnings`; `cargo check --workspace
+  --locked`; and `cargo test --workspace --all-features --locked` passed. The workspace suite measured 130/130
+  tests across 42 suites on Rust 1.101.0. All three runtime oracles passed, including SkillOpt's eight modes
+  and nine decisions. SDD accepted 16 contracts and traceability, `uv lock --check` passed, and Python passed
+  45/45 tests. `cargo fmt --all --check` and `git diff --check` passed after the final test-only rollback
+  assertion as well.
+- **Remaining verification boundary**: Clean-export packaging, final-source release rehearsal, required PR CI,
+  and the repeated independent T900 verdict are recorded only after their separate execution.
+
+## T900 final MVP exit verification
+
+### Independent verdict and reviewed source
+
+- **Initial verdict**: **FAIL** for `39ba9bd52f9f1e9604329f31da06f7b3e3bf460d`. A fresh, read-only
+  independent reviewer found 20/21 FR and 10/10 SC supported but rejected FR-006 because new claims did not
+  honor `Run.concurrency_limit`. T938 tracks the non-duplicate convergence remediation.
+- **Remediation verdict**: **PASS** for `32ffe3b40820e1b11d29239cd17661c107781387`. The same independent
+  reviewer inspected the exact diff, surrounding implementation, and executed results and found the sole
+  blocker resolved with no new blocking source finding. The source verdict covers all 21 FR and all 10 SC.
+- **Final artifact verdict**: **PASS** for `32ffe3b40820e1b11d29239cd17661c107781387..1365f5d6efe28141d72027b9feaa8a861d78d52b`.
+  The independent reviewer found no remaining artifact blocker, verified the generated release notes and hashes,
+  and confirmed that the later changes were documentation/evidence and release-note/test corrections without
+  runtime, contract, migration, or security-boundary changes.
+- **Reviewer boundary**: The reviewer made no file edits, created no tasks or PRs, and did not rerun the full
+  battery. It independently inspected code, tests, artifacts, and live CI, then inspected the parent's complete
+  execution log. Its PASS is a source/test-evidence verdict; required PR CI remains a separate delivery gate.
+- **Evidence limitation**: The durable over-limit regression is sequential and uses one `Store`; it is not a
+  simultaneous two-connection race test. The reviewer independently verified `TransactionBehavior::Immediate`,
+  the configured busy timeout, prior-projection loading, and fail-closed serialization by source inspection.
+
+### Local and clean-export execution
+
+- **Local gate set**: The exact commands in `docs/ci.md` passed on Rust 1.101.0 and uv 0.13.15. Formatting,
+  Clippy with `-D warnings`, locked check/build, 130/130 Rust tests across 42 suites, and 45/45 Python tests
+  passed. SDD accepted 16 contracts, architecture, required artifacts, and FR/SC traceability. Both workflows
+  passed actionlint 1.7.12. Spec Kit integration was `OK`, and all three template overrides resolved.
+- **Runtime oracles**: `validate_local_execution.py` validated the execution-only run, three trajectories,
+  hashes, and redaction. `validate_verification.py` validated the completed run/evidence, complete SQLite event
+  chain, candidate/check/review/artifact hashes, terminal decision, and redaction. `validate_skillopt.py` passed
+  all eight real optimizer-process modes and nine immutable decisions, including held-out promotion/rejection
+  and exact-hash rollback.
+- **Clean export**: `/var/lib/bb/projects/ai-sintera/.t900-final.o2zEDp` was created with `git archive` from
+  remediation source `32ffe3b40820e1b11d29239cd17661c107781387` into a new empty directory with no source
+  `target/` or `.venv`. A local verification commit enabled clean packaging. An isolated Spec Kit installation
+  reported 1.5.1 from commit `76b80b5f439b7413978c2b28c752a09f92918b3e`; `uv sync --frozen --group sdd`
+  installed 19 locked packages with Python 3.11.14. Integration and all three template checks passed.
+- **Clean results**: The complete Rust, Python, SDD, and three runtime-oracle commands passed again with 130
+  Rust and 45 Python tests. `cargo publish --workspace --dry-run --locked` packaged and verified all 12 crates;
+  every upload aborted as expected by dry run. No release or registry mutation occurred.
+- **Cache diagnostic**: An initial packaging attempt in the reused working-tree `target/` failed because its
+  stale package registry supplied an older `sintera-domain` without `ErrorCode::ExecutionFailed`. A clean
+  package target succeeded, and the final clean-export packaging run passed. The reused-cache failure is not
+  counted as final packaging evidence and no source files were changed to hide it.
+
+### FR and SC exit matrix
+
+| Criteria | Executed result |
+|---|---|
+| FR-001–FR-003 / SC-001–SC-003 | Clean bootstrap, integration, templates, 16 contracts, negative artifact/contract tests, and mechanical/independent traceability review passed. |
+| FR-004 / SC-004 | Twelve declared crates preserve ownership boundaries; locked workspace checks and actual deterministic run/evidence fixtures passed. |
+| FR-005–FR-007 / SC-004 | Run admission pins base/graph; cycle, duplicate, dependency, isolated execution, and T938 run-wide capacity tests passed. |
+| FR-008–FR-010 / SC-005 | Real killed-child/restart, heartbeat/generation, late-result, bounded retry, pause/resume/cancel, capacity-release, no-dangling-lease, and snapshot/replay fixtures passed. |
+| FR-011–FR-013 / SC-006–SC-007 | Candidate mismatches and failed gates are rejected; independent Python recomputes the event chain and all artifact/check/review/evidence hashes and derives the same terminal decision. |
+| FR-014–FR-015 / SC-009 | Canonical trajectories, decoded-secret rejection, credential-canary scans, canonical paths, Landlock filesystem denial, and seccomp network denial passed in Rust and the three Python oracles. |
+| FR-016–FR-019 / SC-008 | Immutable migration-2 registry, isolated adapter, independent held-out gate, promotion/rejection, exact-hash rollback, and ordered decision replay passed all eight modes/nine decisions. |
+| FR-020 / SC-002 | Required local, clean-export, workflow-negative, and live PR gates passed; PR #28 run 53000783221 passed all four checks with active aggregate enforcement. |
+| FR-021 / SC-010 | Two final-source clean release builds reproduced binary/archive hashes; the historical successful and injected-failure remote rehearsals are independently confirmed below. |
+
+### Release rehearsal and delivery boundary
+
+- **Implementation-source rehearsal**: Local tag `v0.1.0-rehearsal.9004` identified source `32ffe3b`.
+  `scripts/release.py metadata` and `rehearse` built two new target directories. Binary SHA-256 was
+  `a9e98990377bebf312c63c5657b0dabc548af45cc22715c832e23b3080fa7a4b`; archive SHA-256 was
+  `8e767a4098c0d70f03c83dc14e1bf8fe43244df3b85512b0b187318527050237`. `sha256sum -c SHA256SUMS`, full
+  source identity, and the five-asset boundary passed. The rehearsal created no public release or registry upload.
+- **Documentation-source rehearsal**: After correcting release-note and changelog wording, local tag
+  `v0.1.0-rehearsal.9006` identified final documentation source
+  `1ba0f8e3c63467072fabfcc63681121cdee6cb45`. Two new target directories reproduced the same binary SHA-256
+  `a9e98990377bebf312c63c5657b0dabc548af45cc22715c832e23b3080fa7a4b`; archive SHA-256 was
+  `8d8ac34624852e3fa493e24a3d7bda6b6a942bae543599e6096d4bb70741b648`. Checksums, source identity, five assets,
+  and the absence of superseded compile-only/runtime-pending wording passed. An intermediate `9005` rehearsal
+  exposed the stale changelog limitation despite matching build hashes; the changelog correction and complete
+  `9006` rerun resolved it. No public release or registry upload occurred.
+- **Remote fail-closed evidence**: Successful run
+  [52162739686](https://github.com/ai-sintera/sintera/actions/runs/52162739686) passed its two-build checksum
+  comparison. Injected-failure run
+  [52162739728](https://github.com/ai-sintera/sintera/actions/runs/52162739728) passed quality and packaging,
+  failed at the intentional gate, and skipped draft creation, crate publication, and public finalization.
+- **Documentation correction**: Release notes and the 0.1.0 changelog now describe the implemented deterministic
+  local runtime rather than the superseded compile-only boundary. Their regression test asserts the current
+  wording and non-goals, and the final rehearsal validates the actual generated notes.
+- **Delivery result**: [PR #28](https://github.com/ai-sintera/sintera/pull/28), head `1365f5d`, run
+  [53000783221](https://github.com/ai-sintera/sintera/actions/runs/53000783221) passed `Rust quality and tests`,
+  `SDD contracts and architecture`, `Workspace test results`, and `Required PR checks` 4/4. GitHub reported
+  `mergeStateStatus: CLEAN`; the active ruleset still requires the strict aggregate context. The final
+  evidence-only status commit receives its own required run, which is reported at the PR and not presumed green.
+
 
 ## Defects found and corrected during verification
 
@@ -755,9 +889,9 @@ orchestration, final independent verification/evidence, and benchmark evidence r
     required for every non-candidate status. The transition guard was corrected and all promotion, rollback,
     and concurrent compare-current tests passed on rerun.
 15. Sandbox bring-up found a file-vs-directory Landlock rule error, an unsupported bubblewrap flag, and a
-    `BrokenPipe` race for early-exit commands. The final adapter uses supported bubblewrap namespaces and
-    correct file rules, preserves early-close semantics without hiding exit status, and passes outside-file,
-    network, timeout, FIFO, and all existing process suites.
+    `BrokenPipe` race for early-exit commands. Hosted CI also lacked a usable bubblewrap/user-namespace
+    boundary. The final adapter uses Linux Landlock and seccomp, preserves early-close semantics without
+    hiding exit status, and passes outside-file, network, timeout, FIFO, and all existing process suites.
 16. Benchmark replay caught a self-included content hash, a struct-vs-map canonicalization mismatch, and an
     evaluator source-hash update after formatting. All three were recomputed under the documented rules;
     package/root copies and independent Rust/Python replay now agree.
@@ -765,6 +899,10 @@ orchestration, final independent verification/evidence, and benchmark evidence r
     lineage mirror drift, and semver/schema disagreements. Dedicated regressions now prove rejection without
     unrelated current mutation, insertion-ordered replay, stale-promote failure, and contract consistency.
     A first package verification hit stale build artifacts; a fresh empty target packaged every crate cleanly.
+18. Independent T900 review reproduced acceptance of a second active claim above `concurrency_limit`. T938
+    added coordinator and immediate-transaction storage guards plus test-first regressions. The first guard
+    placement masked an existing `lease_lost` error; moving capacity validation after identity checks restored
+    the complete storage suite. The final independent source re-review passed.
 
 ## Known limitations
 
@@ -782,7 +920,7 @@ orchestration, final independent verification/evidence, and benchmark evidence r
   rollback, and ordered replay evidence. Only the deterministic optimizer/evaluator fixtures are exercised;
   no upstream SkillOpt installation, production model-quality result, or external optimizer deployment is
   claimed. Linux Landlock and seccomp are required for SkillOpt isolation; no external sandbox runtime is
-  required. The final all-MVP verdict remains T900.
+  required. The independent source verdict and delivery boundary are recorded under T900.
 - Static schema and architecture validation does not prove runtime behavior.
 - The T000 clean export test used the staged Git index and a new empty directory, not a second
   networked clone. The pinned Spec Kit installation itself was tested from its official remote source.
@@ -795,14 +933,18 @@ orchestration, final independent verification/evidence, and benchmark evidence r
 - No production GitHub release, crates.io upload, registry failure, or public rollback was executed.
   Dry runs and rehearsal runs do not prove the configured registry credential or production recovery.
   Rollback documentation was inspected, and local checksum restoration mechanics were executed.
-- An independent final reviewer verdict for T000, T001, T002, T003, T010, T020, T030, T040, or the complete
-  MVP has not been issued; this evidence is an implementing-agent self-check. Scoped Converge and any
-  scoped read-only review are not a substitute for the final independent T900 verdict.
+- The independent T900 reviewer issued an initial FAIL for the FR-006 gap, a remediation-source PASS for
+  `32ffe3b40820e1b11d29239cd17661c107781387`, and a final artifact PASS through `1365f5d`. Required delivery run
+  53000783221 passed 4/4; the final evidence-only head remains subject to its own required run. The durable
+  concurrency regression is sequential rather than a simultaneous two-connection race test; the
+  immediate-transaction serialization path was independently inspected instead.
 
 ## Reviewer decision
 
-- **Verdict**: T000, T001, T002, T003, T010, T020, T030, and T040 acceptance checks passed locally;
-  clean-export and required PR checks are reported at their own links. No independent final verdict has
-  been issued; T900 remains pending and the MVP remains active.
-- **Reviewer**: Implementing agent, self-check only
+- **Verdict**: **PASS** for all 21 FR and 10 SC. The initial independent FR-006 FAIL was resolved by T938;
+  independent source and final artifact reviews passed, local/clean-export and release rehearsals passed, and
+  PR #28 run 53000783221 passed all four required checks. T900 acceptance passed at reviewed head `1365f5d`.
+  The final evidence-only status commit receives its own required CI run before final completion is reported.
+- **Reviewer**: Independent read-only verifier, fresh initial review followed by exact-diff remediation and
+  final artifact reviews; implementing-agent self-checks are recorded separately above
 - **Timestamp**: 2026-12-31 (UTC)

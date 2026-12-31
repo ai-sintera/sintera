@@ -1,8 +1,8 @@
 # Feature: Sintera MVP
 
-**Feature Branch**: `feat/t040-skillopt`
+**Feature Branch**: `verify/t900-mvp-exit`
 **Created**: 2026-12-27
-**Status**: T040 implementation and local clean-export checks pass; required PR CI passed on implementation and evidence commits; T900 remains pending
+**Status**: T900 acceptance passed with independent source/artifact verdicts for all 21 FR and 10 SC, clean-export and release evidence, and 4/4 required checks on PR #28 run 53000783221; final evidence-only head receives its own required run
 **Source**: `docs/architecture.md`, `docs/roadmap.md`, `docs/sdd.md`, tasks T000–T003, issue #8 (T010), issue #9 (T020), issue #10 (T030), and issue #11 (T040)
 
 ## Problem
@@ -284,11 +284,11 @@ restores the previous accepted version.
 |---|---|---|
 | FR-001–FR-003 / SC-001–SC-003 | Clean bootstrap, template resolution, required-artifact and negative validator tests | `evidence.md` T000 sections |
 | FR-004 / SC-004 | Architecture import validation, T001 workspace compilation/smoke tests, and the T020/T030 deterministic fixture | Passed locally; T030 completed run, evidence bundle, and replay executed |
-| FR-005–FR-007 / SC-004 | T010 domain/graph tests followed by T020 deterministic execution and worktree fixtures | Passed locally through T030 final evidence; required remote CI passed on PR #26 |
+| FR-005–FR-007 / SC-004 | T010 domain/graph tests followed by T020 deterministic execution and worktree fixtures | Passed locally through T030 final evidence and T938 over-limit rejection; required remote CI passed on PR #26 |
 | FR-008–FR-010 / SC-005 | T010 lease/session generation tests followed by T030 restart, late-result, bounded retry, and operator-control fixtures | Passed locally; real killed-child/restart, no dangling lease, stale rejection, and bounded attempts executed |
 | FR-011–FR-013 / SC-006–SC-007 | Candidate mismatch, independent review, immutable evidence, and hash replay | Passed locally in Rust and independent Python schema/event/artifact replay; required remote CI passed on PR #26 |
-| FR-014–FR-015 / SC-009 | Canonical trajectory and credential-canary security tests | T020/T030 trajectory, evidence, redaction, path, CLI, and event checks passed locally; optimizer-input coverage pending T040.2 |
-| FR-016–FR-019 / SC-008 | Immutable registry, adapter rejection, held-out evaluation, and rollback fixtures | Pending T040 |
+| FR-014–FR-015 / SC-009 | Canonical trajectory and credential-canary security tests | T020/T030 trajectory, evidence, redaction, path, CLI, and event checks plus T040 optimizer-input and decoded-secret checks passed locally |
+| FR-016–FR-019 / SC-008 | Immutable registry, adapter rejection, held-out evaluation, and rollback fixtures | Passed locally and in the independent runtime oracle; all eight modes and nine decisions passed |
 | FR-020–FR-021 / SC-010 | Required pull request checks and repeated release build with failed-gate rehearsal | Passed; see `evidence.md` T002/T003 sections and linked runs |
 
 The task-level mapping, including combined success criteria, is maintained in `tasks.md`; this table
