@@ -138,7 +138,7 @@
     "producer": "Sintera skills coordinator and independent evaluator",
     "consumers": ["Sintera Skill Registry", "Sintera CLI", "Evidence replay and audit"],
     "compatibility": "Unknown majors fail closed. Promotion requires independent passing evaluation; rollback preserves prior decisions and exact immutable content hashes.",
-    "hashRule": "Each content_hash is SHA-256 over its canonical object excluding that field. Optimizer metrics are not copied into evaluation; scores are independently recomputed from the embedded benchmark. optimizer.process_hash is SHA-256 over the string '<optimizer-sha256>:<bubblewrap-sha256>', binding both the optimizer and its sandbox runtime.",
+    "hashRule": "Each content_hash is SHA-256 over its canonical object excluding that field. Optimizer metrics are not copied into evaluation; scores are independently recomputed from the embedded benchmark. optimizer.process_hash is SHA-256 over the exact optimizer executable bytes.",
     "invalidExamples": [{"schema_version": "1.0", "decision_id": "decision-001", "experiment_id": "experiment-001", "skill_id": "skill-001", "decision": "promoted", "reason_code": "independent_gate_passed", "from_version_id": "skill-version-001", "target_version_id": "skill-version-002", "target_content_hash": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789", "evaluation": null, "created_at": "2026-12-31T00:00:00Z", "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}]
   }
 }

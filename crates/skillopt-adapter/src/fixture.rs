@@ -29,7 +29,14 @@ pub fn fixture_main() {
     let Ok(request) = SkillOptInput::from_json(&input) else {
         std::process::exit(2);
     };
-    std::fs::write("output/optimizer-process-started", mode.as_bytes()).unwrap();
+    let output_directory = std::path::Path::new(&request.output_path)
+        .parent()
+        .unwrap_or_else(|| Path::new(""));
+    std::fs::write(
+        output_directory.join("optimizer-process-started"),
+        mode.as_bytes(),
+    )
+    .unwrap();
     match mode.as_str() {
         "timeout" => std::thread::sleep(Duration::from_secs(60)),
         "tree" => {
@@ -38,7 +45,14 @@ pub fn fixture_main() {
                 .arg("timeout")
                 .spawn()
                 .unwrap();
-            std::fs::write("output/descendant.pid", child.id().to_string()).unwrap();
+            std::fs::write(
+                std::path::Path::new(&request.output_path)
+                    .parent()
+                    .unwrap_or_else(|| Path::new(""))
+                    .join("descendant.pid"),
+                child.id().to_string(),
+            )
+            .unwrap();
             std::thread::sleep(Duration::from_secs(60));
             let _ = child.wait();
         }

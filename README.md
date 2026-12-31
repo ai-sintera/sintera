@@ -169,7 +169,7 @@ harnesses, durable heartbeats, redaction, and canonical trajectories. T030 adds 
 recovery, bounded retry, late-result rejection, pause/resume/cancel orchestration, independent fixture
 checks/review gating, and immutable candidate-pinned evidence replay. T040 adds migration 2 for an
 immutable Skill Registry, registered run skill/evaluator identities, a bounded SkillOpt process adapter
-with bubblewrap mount/network isolation, independent training/held-out evaluation, and reproducible
+with Landlock and seccomp isolation, independent training/held-out evaluation, and reproducible
 promotion/rollback decisions. The optimizer
 fixture is deterministic and version-pinned; no upstream SkillOpt distribution or production model
 quality claim is included.

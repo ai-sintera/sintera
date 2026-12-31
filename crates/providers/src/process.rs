@@ -11,6 +11,7 @@ use std::os::unix::process::CommandExt;
 
 use sintera_domain::{DomainError, DomainResult, ErrorCode};
 
+use crate::sandbox::Sandbox;
 use crate::{Provider, ProviderRequest, ProviderResponse};
 
 const DEFAULT_STDOUT_LIMIT: usize = 1024 * 1024;
@@ -28,7 +29,7 @@ pub struct BoundedCommand {
     timeout: Duration,
     stdout_limit: usize,
     stderr_limit: usize,
-    sandbox_fds: Option<Arc<crate::sandbox::FdSet>>,
+    sandbox: Option<Arc<Sandbox>>,
 }
 
 #[derive(Debug)]
@@ -73,7 +74,7 @@ impl BoundedCommand {
             timeout: Duration::from_secs(30),
             stdout_limit: DEFAULT_STDOUT_LIMIT,
             stderr_limit: DEFAULT_STDERR_LIMIT,
-            sandbox_fds: None,
+            sandbox: None,
         })
     }
 
@@ -98,24 +99,20 @@ impl BoundedCommand {
         self
     }
 
-    /// Wrap this command in bubblewrap mount and network namespaces.
-    /// Unsupported sandbox runtimes fail before process launch.
+    /// Apply Landlock filesystem rules and seccomp network denial in the child process.
+    /// Unsupported kernels fail before process launch.
     pub fn with_filesystem_sandbox(
         mut self,
         staging_root: impl AsRef<Path>,
         output_directory: &str,
         training_files: &[(String, Vec<u8>)],
     ) -> DomainResult<Self> {
-        let (program, arguments, fds) = crate::sandbox::wrap(
+        self.sandbox = Some(Sandbox::new(
             &self.program,
-            &self.arguments,
             staging_root.as_ref(),
             output_directory,
             training_files,
-        )?;
-        self.program = program;
-        self.arguments = arguments;
-        self.sandbox_fds = Some(fds);
+        )?);
         Ok(self)
     }
 
@@ -136,6 +133,12 @@ impl BoundedCommand {
             .stderr(Stdio::piped());
         #[cfg(unix)]
         command.process_group(0);
+        #[cfg(target_os = "linux")]
+        if let Some(sandbox) = &self.sandbox {
+            let sandbox = Arc::clone(sandbox);
+            // SAFETY: the closure performs only descriptor/syscall operations in the forked child.
+            unsafe { command.pre_exec(move || sandbox.apply()) };
+        }
 
         let child = command.spawn().map_err(|error| {
             DomainError::new(

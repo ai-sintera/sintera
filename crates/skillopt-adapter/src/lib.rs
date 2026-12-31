@@ -362,11 +362,6 @@ impl SkillOptAdapter {
             .with_filesystem_sandbox(&root, output_directory, &prepared.training_files)?
             .execute()?;
         if !command.status.success() {
-            let diagnostic = self.forbidden_secrets.iter().fold(
-                String::from_utf8_lossy(&command.stderr).into_owned(),
-                |text, secret| text.replace(secret, "[REDACTED]"),
-            );
-            eprintln!("SkillOpt process stderr (sanitized): {diagnostic}");
             return Err(DomainError::new(
                 ErrorCode::ExecutionFailed,
                 "SkillOpt process exited unsuccessfully; raw stderr was discarded",
@@ -508,7 +503,7 @@ impl SkillOptAdapter {
     }
 }
 
-/// Hash both the pinned optimizer and its bubblewrap sandbox runtime.
+/// Hash the pinned optimizer executable.
 pub fn process_identity(program: impl AsRef<Path>) -> DomainResult<String> {
     let program = program.as_ref().canonicalize().map_err(|_| {
         DomainError::new(
@@ -516,12 +511,7 @@ pub fn process_identity(program: impl AsRef<Path>) -> DomainResult<String> {
             "SkillOpt executable cannot be canonicalized",
         )
     })?;
-    let sandbox = sintera_providers::sandbox_executable()?;
-    let optimizer_hash = read_hash_file(&program)?;
-    let sandbox_hash = read_hash_file(&sandbox)?;
-    Ok(sha256(
-        format!("{optimizer_hash}:{sandbox_hash}").as_bytes(),
-    ))
+    read_hash_file(&program)
 }
 
 fn read_hash_file(path: &Path) -> DomainResult<String> {

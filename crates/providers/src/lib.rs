@@ -11,7 +11,6 @@ pub use contract::{
 };
 pub use deterministic::DeterministicProvider;
 pub use process::{BoundedCommand, BoundedCommandOutput, ProcessProvider};
-pub use sandbox::sandbox_executable;
 
 use std::path::Path;
 

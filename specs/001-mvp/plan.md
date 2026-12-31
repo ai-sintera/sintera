@@ -41,8 +41,8 @@ the new `coordinator -> evaluator` and `evaluator -> providers` edges and the ad
 T040 implements the immutable skill registry and the already-declared SkillOpt boundary. Migration 2 adds
 skill, version, experiment, and append-only decision projections without changing run events. A bounded
 process adapter stages redacted inputs, verifies exact schema and executable identity, and never imports
-invalid output. Bubblewrap mount namespaces and seccomp network denial restrict the optimizer to private
-training data and read-only runtime libraries. A new benchmark manifest and independent evaluator recompute training/held-out scores;
+invalid output. Landlock and seccomp network denial restrict the optimizer to private training data and
+runtime execution files. A new benchmark manifest and independent evaluator recompute training/held-out scores;
 optimizer metrics are never authoritative. Atomic compare-and-swap promotion, exact-hash rollback, run
 version pinning, and the contracted API/CLI commands complete the path. ADR-004 records the dependency,
 storage, evidence, recovery, and compatibility decisions.
@@ -70,9 +70,8 @@ and the already locked serde, serde_json, time, and sha2 dependencies; the gener
 primitive reuses the provider crate's existing libc process-group boundary.
 T040 adds no third-party Rust crate, Action, Python package, or upstream SkillOpt distribution. Registry,
 adapter, evaluation, and CLI composition reuse the locked serde, serde_json, time, sha2, rusqlite, and libc
-stack; the new optimizer executable is a committed deterministic fixture. Bubblewrap (0.12.0 locally,
-Ubuntu Noble 0.9.0-1build1 in CI) is an explicit system runtime dependency under LGPL-2.1+ for mount/network
-isolation; no bubblewrap source is vendored.
+stack; the new optimizer executable is a committed deterministic fixture. Linux Landlock and seccomp provide
+filesystem/network isolation through the existing libc boundary without another runtime dependency.
 **Storage**: Versioned Markdown, YAML, TOML, and JSON in T000/T003; GitHub check output for the captured
 cargo test log in T002; immutable GitHub release assets and crates.io packages after T003 publication;
 planned SQLite WAL plus artifact filesystem for runtime tasks; T010 introduces migration version 1 for

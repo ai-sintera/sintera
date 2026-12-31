@@ -1,10 +1,33 @@
-use std::os::unix::io::RawFd;
+use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use sintera_domain::{DomainError, DomainResult, ErrorCode};
 
-const OPTIMIZER_PATH: &str = "/opt/sintera/optimizer";
+const FS_EXECUTE: u64 = 1 << 0;
+const FS_WRITE_FILE: u64 = 1 << 1;
+const FS_READ_FILE: u64 = 1 << 2;
+const FS_READ_DIR: u64 = 1 << 3;
+const FS_REMOVE_DIR: u64 = 1 << 4;
+const FS_REMOVE_FILE: u64 = 1 << 5;
+const FS_MAKE_DIR: u64 = 1 << 7;
+const FS_MAKE_REG: u64 = 1 << 8;
+const FS_TRUNCATE: u64 = 1 << 14;
+const FS_READ_ONLY: u64 = FS_EXECUTE | FS_READ_FILE | FS_READ_DIR;
+const FS_READ_FILE_ONLY: u64 = FS_EXECUTE | FS_READ_FILE;
+const FS_RUNTIME_FILE: u64 = FS_EXECUTE | FS_READ_FILE | FS_WRITE_FILE;
+const FS_TRAVERSE: u64 = FS_EXECUTE | FS_READ_DIR;
+const FS_RUNTIME: u64 = FS_READ_ONLY | FS_WRITE_FILE;
+const FS_STAGING: u64 = FS_READ_ONLY
+    | FS_WRITE_FILE
+    | FS_REMOVE_DIR
+    | FS_REMOVE_FILE
+    | FS_MAKE_DIR
+    | FS_MAKE_REG
+    | FS_TRUNCATE;
+const LANDLOCK_RULE_PATH_BENEATH: u64 = 1;
+const PR_SET_NO_NEW_PRIVS: libc::c_int = 38;
+const PR_SET_SECCOMP: libc::c_int = 22;
 const SECCOMP_RET_ERRNO: u32 = 0x0005_0000;
 const BPF_LD: u16 = 0x00;
 const BPF_W: u16 = 0x00;
@@ -15,273 +38,249 @@ const BPF_K: u16 = 0x00;
 const BPF_RET: u16 = 0x06;
 
 #[repr(C)]
-#[derive(Clone, Copy)]
-struct SockFilter {
-    code: u16,
-    jt: u8,
-    jf: u8,
-    k: u32,
+struct RulesetAttr {
+    handled_access_fs: u64,
 }
 
-/// Locate the exact sandbox runtime used for SkillOpt process isolation.
-pub fn sandbox_executable() -> DomainResult<PathBuf> {
-    for candidate in ["/usr/bin/bwrap", "/bin/bwrap"] {
-        let path = Path::new(candidate);
-        if path.exists() {
-            return path.canonicalize().map_err(|_| {
-                DomainError::new(
-                    ErrorCode::NotFound,
-                    "bubblewrap sandbox executable cannot be canonicalized",
-                )
-            });
-        }
-    }
-    Err(DomainError::new(
-        ErrorCode::NotFound,
-        "SkillOpt isolation requires bubblewrap (bwrap)",
-    ))
+#[repr(C)]
+struct PathBeneathAttr {
+    allowed_access: u64,
+    parent_fd: libc::c_int,
 }
 
-/// Own the temporary data descriptors until bubblewrap has copied their bytes.
 #[derive(Debug)]
-pub(crate) struct FdSet {
-    fds: Vec<RawFd>,
-    seccomp_fd: RawFd,
+struct PathRule {
+    access: u64,
+    fd: libc::c_int,
 }
 
-impl FdSet {
-    fn from_training_files(files: &[(String, Vec<u8>)]) -> std::io::Result<Self> {
-        let mut set = Self {
-            fds: Vec::new(),
-            seccomp_fd: -1,
-        };
-        for (_, bytes) in files {
-            let name = std::ffi::CString::new("sintera-training").unwrap();
-            // SAFETY: name is NUL-terminated and memfd_create has no path side effects.
-            let fd = unsafe { libc::memfd_create(name.as_ptr(), 0) };
-            if fd < 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            set.fds.push(fd);
-            write_fd(fd, bytes)?;
-            // SAFETY: fd is a valid memfd descriptor owned by this set.
-            if unsafe { libc::lseek(fd, 0, libc::SEEK_SET) } < 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-        }
-        set.seccomp_fd = seccomp_fd()?;
-        Ok(set)
-    }
-
-    fn arguments(&self) -> Vec<String> {
-        self.fds.iter().map(|fd| fd.to_string()).collect()
-    }
+/// Kernel-enforced filesystem, descriptor, and network isolation for untrusted commands.
+#[derive(Debug)]
+pub struct Sandbox {
+    rules: Vec<PathRule>,
 }
 
-impl Drop for FdSet {
-    fn drop(&mut self) {
-        for fd in &self.fds {
-            // SAFETY: each descriptor is owned by this set and is not used after Drop.
-            unsafe { libc::close(*fd) };
-        }
-        if self.seccomp_fd >= 0 {
-            // SAFETY: seccomp_fd is owned by this set.
-            unsafe { libc::close(self.seccomp_fd) };
-        }
-    }
-}
-
-/// Build a mount/network-isolated command without a shell or inherited repository access.
-pub fn wrap(
-    program: &Path,
-    arguments: &[String],
-    staging_root: &Path,
-    output_directory: &str,
-    training_files: &[(String, Vec<u8>)],
-) -> DomainResult<(PathBuf, Vec<String>, Arc<FdSet>)> {
-    let sandbox = sandbox_executable()?;
-    let staging_root = staging_root.canonicalize().map_err(|_| {
-        DomainError::new(
-            ErrorCode::NotFound,
-            "sandbox staging root cannot be canonicalized",
-        )
-    })?;
-    let program = program.canonicalize().map_err(|_| {
-        DomainError::new(
-            ErrorCode::NotFound,
-            "sandbox optimizer cannot be canonicalized",
-        )
-    })?;
-    if !staging_root.is_dir() || !program.is_file() || training_files.is_empty() {
-        return Err(DomainError::validation(
-            "sandbox requires staging, optimizer, and nonempty training files",
-        ));
-    }
-    let output = relative_components(output_directory, true)?;
-    let output_source = contained_path(&staging_root, &output)?;
-    if !output_source.is_dir()
-        || std::fs::read_dir(&output_source)
-            .map_err(|_| DomainError::validation("sandbox output directory cannot be read"))?
-            .next()
-            .is_some()
-    {
-        return Err(policy_denied(
-            "sandbox output directory must be empty before process launch",
-        ));
-    }
-    let fds = FdSet::from_training_files(training_files)
-        .map(Arc::new)
-        .map_err(|error| {
+impl Sandbox {
+    pub fn new(
+        program: &Path,
+        staging_root: &Path,
+        output_directory: &str,
+        training_files: &[(String, Vec<u8>)],
+    ) -> DomainResult<Arc<Self>> {
+        let staging_root = staging_root.canonicalize().map_err(|_| {
             DomainError::new(
-                ErrorCode::PolicyDenied,
-                format!("sandbox training data could not be staged: {error}"),
+                ErrorCode::NotFound,
+                "sandbox staging root cannot be canonicalized",
             )
         })?;
-    let fd_arguments = fds.arguments();
-    let mut wrapped = vec![
-        "--die-with-parent".to_owned(),
-        "--unshare-user-try".to_owned(),
-        "--unshare-pid".to_owned(),
-        "--unshare-ipc".to_owned(),
-        "--unshare-uts".to_owned(),
-        "--unshare-uts".to_owned(),
-        "--cap-drop".to_owned(),
-        "ALL".to_owned(),
-        "--add-seccomp-fd".to_owned(),
-        fds.seccomp_fd.to_string(),
-        "--dir".to_owned(),
-        "/opt/sintera".to_owned(),
-        "--dir".to_owned(),
-        "/etc".to_owned(),
-        "--dir".to_owned(),
-        "/sintera".to_owned(),
-        "--dir".to_owned(),
-        sandbox_path(&output)?,
-        "--bind".to_owned(),
-        output_source.to_string_lossy().into_owned(),
-        sandbox_path(&output)?,
-    ];
-    for ((relative, _), fd) in training_files.iter().zip(fd_arguments) {
-        let training = relative_components(relative, false)?;
-        if is_prefix(&output, &training) {
-            return Err(policy_denied(
-                "sandbox output directory must not contain training files",
+        let program = program.canonicalize().map_err(|_| {
+            DomainError::new(
+                ErrorCode::NotFound,
+                "sandbox optimizer cannot be canonicalized",
+            )
+        })?;
+        if !staging_root.is_dir() || !program.is_file() || training_files.is_empty() {
+            return Err(DomainError::validation(
+                "sandbox requires staging, optimizer, and nonempty training files",
             ));
         }
-        if training.len() > 1 {
-            wrapped.extend([
-                "--dir".to_owned(),
-                sandbox_path(&training[..training.len() - 1])?,
-            ]);
+        let output = relative_components(output_directory, true)?;
+        let output_source = contained_path(&staging_root, &output)?;
+        if !output_source.is_dir()
+            || std::fs::read_dir(&output_source)
+                .map_err(|_| DomainError::validation("sandbox output directory cannot be read"))?
+                .next()
+                .is_some()
+        {
+            return Err(policy_denied(
+                "sandbox output directory must be empty before process launch",
+            ));
         }
-        wrapped.extend(["--ro-bind-data".to_owned(), fd, sandbox_path(&training)?]);
+        let mut paths = BTreeMap::new();
+        paths.insert(output_source, FS_STAGING);
+        paths.insert(program, FS_RUNTIME_FILE);
+        for (relative, _) in training_files {
+            let components = relative_components(relative, false)?;
+            if is_prefix(&output, &components) {
+                return Err(policy_denied(
+                    "sandbox output directory must not contain training files",
+                ));
+            }
+            let source = contained_path(&staging_root, &components)?;
+            let metadata = std::fs::symlink_metadata(&source).map_err(|_| {
+                DomainError::new(ErrorCode::NotFound, "training file is unavailable")
+            })?;
+            paths.insert(
+                source,
+                if metadata.is_dir() {
+                    FS_READ_ONLY
+                } else {
+                    FS_READ_FILE_ONLY
+                },
+            );
+        }
+        for path in [
+            "/lib",
+            "/lib64",
+            "/usr/lib",
+            "/usr/lib64",
+            "/usr/local/lib",
+            "/usr/local/lib64",
+            "/etc/ld.so.cache",
+            "/proc/self",
+        ] {
+            let path = PathBuf::from(path);
+            if path.exists() {
+                let access = if path == Path::new("/etc/ld.so.cache") {
+                    FS_RUNTIME_FILE
+                } else {
+                    FS_RUNTIME
+                };
+                paths.insert(path, access);
+            }
+        }
+        let targets = paths.keys().cloned().collect::<Vec<_>>();
+        for target in targets {
+            for ancestor in target.ancestors().skip(1) {
+                paths.entry(ancestor.to_path_buf()).or_insert(FS_TRAVERSE);
+            }
+        }
+        let mut rules = Vec::new();
+        for (path, access) in paths {
+            match open_path(&path) {
+                Ok(fd) => rules.push(PathRule { access, fd }),
+                Err(error) => {
+                    for rule in rules {
+                        // SAFETY: these descriptors were opened above and are owned by this builder.
+                        unsafe { libc::close(rule.fd) };
+                    }
+                    return Err(DomainError::new(
+                        ErrorCode::PolicyDenied,
+                        format!("sandbox path cannot be opened: {error}"),
+                    ));
+                }
+            }
+        }
+        Ok(Arc::new(Self { rules }))
     }
-    wrapped.extend([
-        "--ro-bind".to_owned(),
-        "/usr".to_owned(),
-        "/usr".to_owned(),
-        "--symlink".to_owned(),
-        "usr/bin".to_owned(),
-        "/bin".to_owned(),
-        "--symlink".to_owned(),
-        "usr/lib".to_owned(),
-        "/lib".to_owned(),
-        "--symlink".to_owned(),
-        "usr/lib64".to_owned(),
-        "/lib64".to_owned(),
-        "--proc".to_owned(),
-        "/proc".to_owned(),
-        "--ro-bind".to_owned(),
-        program.to_string_lossy().into_owned(),
-        OPTIMIZER_PATH.to_owned(),
-    ]);
-    if Path::new("/etc/ld.so.cache").is_file() {
-        wrapped.extend([
-            "--ro-bind".to_owned(),
-            "/etc/ld.so.cache".to_owned(),
-            "/etc/ld.so.cache".to_owned(),
-        ]);
-    }
-    wrapped.extend([
-        "--chdir".to_owned(),
-        "/sintera".to_owned(),
-        "--".to_owned(),
-        OPTIMIZER_PATH.to_owned(),
-    ]);
-    wrapped.extend_from_slice(arguments);
-    Ok((sandbox, wrapped, fds))
-}
 
-fn seccomp_fd() -> std::io::Result<RawFd> {
-    let instructions = [
-        SockFilter {
-            code: BPF_LD | BPF_W | BPF_ABS,
-            jt: 0,
-            jf: 0,
-            k: 0,
-        },
-        SockFilter {
-            code: BPF_JMP | BPF_JEQ | BPF_K,
-            jt: 0,
-            jf: 1,
-            k: libc::SYS_socket as u32,
-        },
-        SockFilter {
-            code: BPF_RET | BPF_K,
-            jt: 0,
-            jf: 0,
-            k: SECCOMP_RET_ERRNO | (libc::EPERM as u32 & 0x0000_ffff),
-        },
-        SockFilter {
-            code: BPF_RET | BPF_K,
-            jt: 0,
-            jf: 0,
-            k: libc::SECCOMP_RET_ALLOW,
-        },
-    ];
-    let name = std::ffi::CString::new("sintera-seccomp").unwrap();
-    // SAFETY: name is NUL-terminated and memfd_create has no path side effects.
-    let fd = unsafe { libc::memfd_create(name.as_ptr(), 0) };
-    if fd < 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    let bytes = unsafe {
-        std::slice::from_raw_parts(
-            instructions.as_ptr().cast::<u8>(),
-            std::mem::size_of::<SockFilter>() * instructions.len(),
-        )
-    };
-    if let Err(error) = write_fd(fd, bytes) {
-        // SAFETY: fd is owned by this function on its error path.
-        unsafe { libc::close(fd) };
-        return Err(error);
-    }
-    // SAFETY: fd is a valid memfd descriptor used for the seccomp program.
-    if unsafe { libc::lseek(fd, 0, libc::SEEK_SET) } < 0 {
-        // SAFETY: fd is owned by this function on its error path.
-        unsafe { libc::close(fd) };
-        return Err(std::io::Error::last_os_error());
-    }
-    Ok(fd)
-}
-
-fn write_fd(fd: RawFd, bytes: &[u8]) -> std::io::Result<()> {
-    let mut remaining = bytes;
-    while !remaining.is_empty() {
-        // SAFETY: fd is valid, and remaining points to initialized bytes of the declared length.
-        let written = unsafe { libc::write(fd, remaining.as_ptr().cast(), remaining.len()) };
-        if written < 0 {
+    pub fn apply(&self) -> std::io::Result<()> {
+        let attr = RulesetAttr {
+            handled_access_fs: FS_STAGING | FS_RUNTIME,
+        };
+        // SAFETY: attr is a valid landlock_ruleset_attr for the duration of this syscall.
+        let ruleset = unsafe {
+            libc::syscall(
+                libc::SYS_landlock_create_ruleset,
+                &attr as *const RulesetAttr,
+                std::mem::size_of::<RulesetAttr>(),
+                0,
+            )
+        };
+        if ruleset < 0 {
             return Err(std::io::Error::last_os_error());
         }
-        if written == 0 {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::WriteZero,
-                "training memfd write returned zero",
-            ));
+        let ruleset = ruleset as libc::c_int;
+        for rule in &self.rules {
+            let path = PathBeneathAttr {
+                allowed_access: rule.access,
+                parent_fd: rule.fd,
+            };
+            // SAFETY: path and its parent descriptor remain valid for this syscall.
+            let result = unsafe {
+                libc::syscall(
+                    libc::SYS_landlock_add_rule,
+                    ruleset,
+                    LANDLOCK_RULE_PATH_BENEATH,
+                    &path as *const PathBeneathAttr,
+                    0,
+                )
+            };
+            if result < 0 {
+                // SAFETY: ruleset is owned by this child and can be closed on this error path.
+                unsafe { libc::close(ruleset) };
+                return Err(std::io::Error::last_os_error());
+            }
         }
-        remaining = &remaining[written as usize..];
+        // SAFETY: these prctl/syscall operations affect only the forked child.
+        if unsafe { libc::prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } < 0 {
+            // SAFETY: ruleset is owned by this child.
+            unsafe { libc::close(ruleset) };
+            return Err(std::io::Error::last_os_error());
+        }
+        deny_network()?;
+        // SAFETY: ruleset is a valid descriptor, and no_new_privs was set successfully.
+        if unsafe { libc::syscall(libc::SYS_landlock_restrict_self, ruleset, 0) } < 0 {
+            // SAFETY: ruleset is owned by this child.
+            unsafe { libc::close(ruleset) };
+            return Err(std::io::Error::last_os_error());
+        }
+        // Do not leak storage or other inherited descriptors into the untrusted process.
+        for fd in 3..4096 {
+            // SAFETY: closing an already closed descriptor is harmless on this cleanup path.
+            unsafe { libc::close(fd) };
+        }
+        Ok(())
     }
-    Ok(())
+}
+
+impl Drop for Sandbox {
+    fn drop(&mut self) {
+        for rule in &self.rules {
+            // SAFETY: each rule owns one descriptor; repeated closes on the child post-cleanup
+            // path are harmless and do not affect the parent process.
+            unsafe { libc::close(rule.fd) };
+        }
+    }
+}
+
+fn open_path(path: &Path) -> std::io::Result<libc::c_int> {
+    use std::os::unix::ffi::OsStrExt;
+
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes())
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "path contains NUL"))?;
+    // SAFETY: path is NUL-terminated and no flags require a writable object.
+    let fd = unsafe { libc::open(path.as_ptr(), libc::O_PATH | libc::O_CLOEXEC) };
+    if fd < 0 {
+        Err(std::io::Error::last_os_error())
+    } else {
+        Ok(fd)
+    }
+}
+
+fn deny_network() -> std::io::Result<()> {
+    let mut instructions = [
+        // SAFETY: these constructors only build a fixed in-memory BPF instruction array.
+        unsafe { libc::BPF_STMT(BPF_LD | BPF_W | BPF_ABS, 0) },
+        // SAFETY: fixed instruction constructor.
+        unsafe { libc::BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, libc::SYS_socket as u32, 0, 1) },
+        // SAFETY: fixed instruction constructor.
+        unsafe {
+            libc::BPF_STMT(
+                BPF_RET | BPF_K,
+                SECCOMP_RET_ERRNO | (libc::EPERM as u32 & 0x0000_ffff),
+            )
+        },
+        // SAFETY: fixed instruction constructor.
+        unsafe { libc::BPF_STMT(BPF_RET | BPF_K, libc::SECCOMP_RET_ALLOW) },
+    ];
+    let mut program = libc::sock_fprog {
+        len: instructions.len() as u16,
+        filter: instructions.as_mut_ptr(),
+    };
+    // SAFETY: program and instructions remain valid for this prctl call in the forked child.
+    if unsafe {
+        libc::prctl(
+            PR_SET_SECCOMP,
+            libc::SECCOMP_MODE_FILTER,
+            &mut program as *mut libc::sock_fprog,
+        )
+    } < 0
+    {
+        Err(std::io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
 }
 
 fn relative_components(path: &str, allow_empty: bool) -> DomainResult<Vec<String>> {
@@ -352,19 +351,6 @@ fn contained_path(root: &Path, components: &[String]) -> DomainResult<PathBuf> {
         ));
     }
     Ok(canonical)
-}
-
-fn sandbox_path(components: &[String]) -> DomainResult<String> {
-    if components.is_empty() {
-        return Ok("/sintera".to_owned());
-    }
-    let mut path = PathBuf::from("/sintera");
-    for component in components {
-        path.push(component);
-    }
-    path.to_str()
-        .map(ToOwned::to_owned)
-        .ok_or_else(|| DomainError::validation("sandbox mount path must be UTF-8"))
 }
 
 fn is_prefix(prefix: &[String], path: &[String]) -> bool {

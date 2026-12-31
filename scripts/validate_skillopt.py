@@ -179,11 +179,7 @@ def verify_registry(meta, fixture_binary):
         baseline = versions[evaluation["baseline_version_id"]]
         assert candidate["content_hash"] == evaluation["candidate_content_hash"]
         assert baseline["content_hash"] == evaluation["baseline_content_hash"]
-        sandbox = Path("/usr/bin/bwrap").resolve(strict=True)
-        expected_process_hash = sha256(
-            f"{sha256(fixture_binary.read_bytes())}:{sha256(sandbox.read_bytes())}".encode()
-        )
-        assert evaluation["optimizer"]["process_hash"] == expected_process_hash
+        assert evaluation["optimizer"]["process_hash"] == sha256(fixture_binary.read_bytes())
         assert evaluation["training_bundle_hash"] == sha256((root / "training.json").read_bytes())
         assert benchmark["training"]["manifest_hash"] == evaluation["training_bundle_hash"]
         assert benchmark["held_out"]["manifest_hash"] == sha256(canonical(benchmark["held_out"]["cases"]))

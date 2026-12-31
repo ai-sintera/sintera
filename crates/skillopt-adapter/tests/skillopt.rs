@@ -69,6 +69,14 @@ impl Fixture {
         }
     }
 
+    fn marker_path(&self, filename: &str) -> PathBuf {
+        self.root
+            .join(&self.input.output_path)
+            .parent()
+            .unwrap()
+            .join(filename)
+    }
+
     fn adapter(&self, mode: &str) -> SkillOptAdapter {
         self.adapter_with_arguments(vec![mode.to_owned()])
     }
@@ -106,12 +114,7 @@ fn valid_candidate_and_no_change_follow_the_versioned_contract() {
     assert_eq!(candidate.content_hash, hash(candidate.content.as_bytes()));
     assert!(candidate.content.contains("record exact output"));
     assert_eq!(result.optimizer.process_hash, fixture.process_hash);
-    assert!(
-        fixture
-            .root
-            .join("output/optimizer-process-started")
-            .is_file()
-    );
+    assert!(fixture.marker_path("optimizer-process-started").is_file());
 
     let fixture = Fixture::new("no-change");
     let result = fixture
@@ -164,12 +167,7 @@ fn input_patch_file_and_stdout_limits_are_enforced() {
         .run(&input, &fixture.root)
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::ContractValidationFailed);
-    assert!(
-        !fixture
-            .root
-            .join("output/optimizer-process-started")
-            .exists()
-    );
+    assert!(!fixture.marker_path("optimizer-process-started").exists());
 }
 
 #[test]
@@ -182,12 +180,7 @@ fn invalid_versions_paths_and_empty_training_fail_before_process_launch() {
         .run(&input, &fixture.root)
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::SchemaVersionUnsupported);
-    assert!(
-        !fixture
-            .root
-            .join("output/optimizer-process-started")
-            .exists()
-    );
+    assert!(!fixture.marker_path("optimizer-process-started").exists());
 
     for path in ["../outside.json", "/tmp/outside.json"] {
         let fixture = Fixture::new("path");
@@ -198,12 +191,7 @@ fn invalid_versions_paths_and_empty_training_fail_before_process_launch() {
             .run(&input, &fixture.root)
             .unwrap_err();
         assert_eq!(error.code(), ErrorCode::PolicyDenied);
-        assert!(
-            !fixture
-                .root
-                .join("output/optimizer-process-started")
-                .exists()
-        );
+        assert!(!fixture.marker_path("optimizer-process-started").exists());
     }
 
     let fixture = Fixture::new("empty-training");
@@ -216,12 +204,7 @@ fn invalid_versions_paths_and_empty_training_fail_before_process_launch() {
         .run(&input, &fixture.root)
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::ContractValidationFailed);
-    assert!(
-        !fixture
-            .root
-            .join("output/optimizer-process-started")
-            .exists()
-    );
+    assert!(!fixture.marker_path("optimizer-process-started").exists());
 }
 
 #[test]
@@ -235,12 +218,7 @@ fn invalid_trajectory_contract_is_rejected_before_process_launch() {
         .run(&input, &fixture.root)
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::ContractValidationFailed);
-    assert!(
-        !fixture
-            .root
-            .join("output/optimizer-process-started")
-            .exists()
-    );
+    assert!(!fixture.marker_path("optimizer-process-started").exists());
 }
 
 #[cfg(unix)]
@@ -263,12 +241,7 @@ fn symlink_escape_is_rejected_before_process_launch() {
         .run(&input, &fixture.root)
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::PolicyDenied);
-    assert!(
-        !fixture
-            .root
-            .join("output/optimizer-process-started")
-            .exists()
-    );
+    assert!(!fixture.marker_path("optimizer-process-started").exists());
     let _ = std::fs::remove_file(outside);
 }
 
@@ -287,12 +260,7 @@ fn symlinked_output_parent_is_rejected_even_when_target_is_inside_staging() {
         .run(&fixture.input, &fixture.root)
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::PolicyDenied);
-    assert!(
-        !fixture
-            .root
-            .join("output/optimizer-process-started")
-            .exists()
-    );
+    assert!(!fixture.marker_path("optimizer-process-started").exists());
 
     let fixture = Fixture::new("output-root-symlink");
     std::fs::remove_dir(fixture.root.join("output")).unwrap();
@@ -302,12 +270,7 @@ fn symlinked_output_parent_is_rejected_even_when_target_is_inside_staging() {
         .run(&fixture.input, &fixture.root)
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::PolicyDenied);
-    assert!(
-        !fixture
-            .root
-            .join("output/optimizer-process-started")
-            .exists()
-    );
+    assert!(!fixture.marker_path("optimizer-process-started").exists());
 }
 
 #[test]
@@ -320,13 +283,8 @@ fn timeout_terminates_the_optimizer_process_group() {
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::ProcessTimeout);
     assert!(started.elapsed() < Duration::from_secs(5));
-    assert!(
-        fixture
-            .root
-            .join("output/optimizer-process-started")
-            .is_file()
-    );
-    assert!(fixture.root.join("output/descendant.pid").is_file());
+    assert!(fixture.marker_path("optimizer-process-started").is_file());
+    assert!(fixture.marker_path("descendant.pid").is_file());
 }
 
 #[test]
@@ -347,12 +305,7 @@ fn credentials_are_not_inherited_or_accepted_in_optimizer_input() {
         .run(&input, &fixture.root)
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::PolicyDenied);
-    assert!(
-        !fixture
-            .root
-            .join("output/optimizer-process-started")
-            .exists()
-    );
+    assert!(!fixture.marker_path("optimizer-process-started").exists());
 
     let fixture = Fixture::new("secret-training");
     std::fs::write(fixture.root.join("training.json"), CANARY).unwrap();
@@ -363,12 +316,7 @@ fn credentials_are_not_inherited_or_accepted_in_optimizer_input() {
         .run(&input, &fixture.root)
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::PolicyDenied);
-    assert!(
-        !fixture
-            .root
-            .join("output/optimizer-process-started")
-            .exists()
-    );
+    assert!(!fixture.marker_path("optimizer-process-started").exists());
 }
 
 #[test]
@@ -384,12 +332,7 @@ fn decoded_multiline_secrets_are_rejected_in_input_training_and_output() {
         .unwrap();
     let error = adapter.run(&input, &fixture.root).unwrap_err();
     assert_eq!(error.code(), ErrorCode::PolicyDenied);
-    assert!(
-        !fixture
-            .root
-            .join("output/optimizer-process-started")
-            .exists()
-    );
+    assert!(!fixture.marker_path("optimizer-process-started").exists());
 
     let fixture = Fixture::new("escaped-trajectory");
     let mut trajectory: serde_json::Value =
@@ -408,12 +351,7 @@ fn decoded_multiline_secrets_are_rejected_in_input_training_and_output() {
         .unwrap();
     let error = adapter.run(&input, &fixture.root).unwrap_err();
     assert_eq!(error.code(), ErrorCode::PolicyDenied);
-    assert!(
-        !fixture
-            .root
-            .join("output/optimizer-process-started")
-            .exists()
-    );
+    assert!(!fixture.marker_path("optimizer-process-started").exists());
 
     let fixture = Fixture::new("escaped-output");
     let output = fixture
@@ -466,12 +404,7 @@ fn mount_layout_rejects_root_output_and_training_overlap() {
         .run(&input, &fixture.root)
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::PolicyDenied);
-    assert!(
-        !fixture
-            .root
-            .join("output/optimizer-process-started")
-            .exists()
-    );
+    assert!(!fixture.marker_path("optimizer-process-started").exists());
 
     let fixture = Fixture::new("training-overlap");
     std::fs::copy(
@@ -486,12 +419,7 @@ fn mount_layout_rejects_root_output_and_training_overlap() {
         .run(&input, &fixture.root)
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::PolicyDenied);
-    assert!(
-        !fixture
-            .root
-            .join("output/optimizer-process-started")
-            .exists()
-    );
+    assert!(!fixture.marker_path("optimizer-process-started").exists());
 }
 
 #[test]
@@ -509,12 +437,7 @@ fn preexisting_output_hard_link_aliases_are_rejected_before_launch() {
         .run(&fixture.input, &fixture.root)
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::PolicyDenied);
-    assert!(
-        !fixture
-            .root
-            .join("output/optimizer-process-started")
-            .exists()
-    );
+    assert!(!fixture.marker_path("optimizer-process-started").exists());
 
     let fixture = Fixture::new("training-hard-link");
     std::fs::hard_link(
@@ -527,12 +450,7 @@ fn preexisting_output_hard_link_aliases_are_rejected_before_launch() {
         .run(&fixture.input, &fixture.root)
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::PolicyDenied);
-    assert!(
-        !fixture
-            .root
-            .join("output/optimizer-process-started")
-            .exists()
-    );
+    assert!(!fixture.marker_path("optimizer-process-started").exists());
 }
 
 #[test]
@@ -580,12 +498,7 @@ fn staged_trajectory_count_must_match_the_declared_bundle() {
         .run(&input, &fixture.root)
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::ContractValidationFailed);
-    assert!(
-        !fixture
-            .root
-            .join("output/optimizer-process-started")
-            .exists()
-    );
+    assert!(!fixture.marker_path("optimizer-process-started").exists());
 }
 
 #[test]
@@ -653,12 +566,7 @@ fn executable_identity_is_pinned_before_launch() {
     )
     .unwrap_err();
     assert_eq!(error.code(), ErrorCode::EvidenceImmutable);
-    assert!(
-        !fixture
-            .root
-            .join("output/optimizer-process-started")
-            .exists()
-    );
+    assert!(!fixture.marker_path("optimizer-process-started").exists());
 }
 
 #[test]

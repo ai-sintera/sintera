@@ -623,12 +623,12 @@ orchestration, final independent verification/evidence, and benchmark evidence r
   identity/hash mismatch, nonzero exit, oversized input/patch/file/stdout, path traversal and symlink escape,
   empty/invalid trajectories, trajectory-count mismatch, executable pinning, timeout/process lifetime,
   FIFO rejection without blocking, and recursive decoded multiline-secret rejection.
-- **Kernel isolation**: Bubblewrap 0.12.0 mount/network namespaces expose only read-only training inputs
-  and a separate writable output parent, plus read-only optimizer/runtime libraries. Tests deliberately
-  read an external credential file, the registry path, modify training, and open a TEST-NET connection;
-  every access is denied. The staging root and registry are not mounted, so the optimizer cannot rewrite
+- **Kernel isolation**: Linux Landlock and seccomp expose only read-only training inputs and a separate
+  writable output parent, plus execution-time optimizer/runtime libraries. Tests deliberately read an
+  external credential file, the registry path, modify training, and open a TEST-NET connection; every access
+  is denied. The registry and staging root are not mounted or made writable, so the optimizer cannot rewrite
   Rust storage or post-check training bytes. A seccomp filter denies socket creation without relying on
-  network-namespace loopback setup. `process_hash` binds both optimizer and bubblewrap bytes.
+  network-namespace loopback setup. `process_hash` binds the optimizer executable bytes.
   Output must be a regular file opened with nonblocking/no-follow semantics.
 - **Trajectory and secret boundary**: Staged files must be canonical `trajectory.v1` documents with correct
   content hashes and declared file count. Raw and decoded JSON strings are scanned for configured secrets;
@@ -693,12 +693,9 @@ orchestration, final independent verification/evidence, and benchmark evidence r
 - **PR**: [#27](https://github.com/ai-sintera/sintera/pull/27), implementation commit `c058580`.
 - **Initial run**: [52979107550](https://github.com/ai-sintera/sintera/actions/runs/52979107550). SDD contracts
   and architecture passed; Rust failed because GitHub's Ubuntu image has no `bwrap` installed. The aggregate
-  and test-report checks correctly failed. The workflow now installs and asserts Ubuntu Noble
-  `bubblewrap=0.9.0-1build1` (official .deb SHA-256
-  `dde30d1f24da50446d647ed504ec8dc5a714f171974d054c70a589b48ba38b48`). Follow-up run 52980015098
-  also correctly failed because bubblewrap could not configure loopback on the GitHub runner. Network
-  isolation now uses a raw `sock_filter` seccomp program denying `socket()` rather than a network namespace;
-  local Noble 0.9.0 and current 0.12.0 smoke tests pass. Final CI is reported below.
+  and test-report checks correctly failed. Follow-up run 52980015098 also correctly failed because
+  bubblewrap could not configure loopback, and user namespaces were unavailable. The final sandbox uses
+  Linux Landlock and seccomp instead; no external runtime is required. Final CI is reported below.
 
 ## Defects found and corrected during verification
 
@@ -779,8 +776,8 @@ orchestration, final independent verification/evidence, and benchmark evidence r
   SQLite, and evidence. T040 adds executed SkillOpt registry, isolated process, held-out promotion,
   rollback, and ordered replay evidence. Only the deterministic optimizer/evaluator fixtures are exercised;
   no upstream SkillOpt installation, production model-quality result, or external optimizer deployment is
-  claimed. Bubblewrap is required for SkillOpt isolation (0.12.0 locally, Ubuntu Noble 0.9.0-1build1 in CI).
-  The final all-MVP verdict remains T900.
+  claimed. Linux Landlock and seccomp are required for SkillOpt isolation; no external sandbox runtime is
+  required. The final all-MVP verdict remains T900.
 - Static schema and architecture validation does not prove runtime behavior.
 - The T000 clean export test used the staged Git index and a new empty directory, not a second
   networked clone. The pinned Spec Kit installation itself was tested from its official remote source.

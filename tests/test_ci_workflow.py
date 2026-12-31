@@ -89,8 +89,6 @@ class PullRequestWorkflowTests(unittest.TestCase):
     def test_generated_runtime_contracts_are_validated_in_rust_job(self) -> None:
         commands = "\n".join(step.get("run", "") for step in self.steps("rust"))
         self.assertIn("cargo build -p sintera-cli --locked", commands)
-        self.assertIn("bubblewrap=0.9.0-1build1", commands)
-        self.assertIn("bwrap --version | grep -Fx 'bubblewrap 0.9.0'", commands)
         self.assertIn(
             "cargo build -p sintera-skills --bin sintera-skillopt-experiment-fixture --locked",
             commands,

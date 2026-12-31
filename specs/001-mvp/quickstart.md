@@ -13,8 +13,7 @@ The final independent MVP verdict remains the T900 boundary.
 - `uv` (tested with 0.13.15)
 - Python 3.11 or newer, installable through `uv`
 - `rustup`, used to install the exact toolchain committed in `rust-toolchain.toml`
-- `bubblewrap` (`bwrap`) for SkillOpt mount/network process isolation; tested with 0.12.0 locally and
-  Ubuntu Noble `0.9.0-1build1` in CI
+- Linux with Landlock and seccomp support for SkillOpt filesystem/network isolation (tested on 6.12)
 
 ## Prepare a clean checkout
 
@@ -197,9 +196,9 @@ The helper executes eight real optimizer-process experiments in new temporary di
 regressed, tied, unchanged, malformed, timed-out, no-change, and insufficient held-out data. It invokes
 the actual CLI for promotion/rejection and improving rollback, then independently checks nine immutable
 decisions in SQLite, JSON Schemas, training/held-out scores, seed/model/evaluator/process metadata, exact
-content hashes, immutable triggers, and credential-canary absence. Bubblewrap exposes only read-only
-training inputs, a separate writable output parent, and read-only runtime libraries; the registry and other
-staging-root files are not mounted. Seccomp denies socket creation, so no network namespace or loopback
+content hashes, immutable triggers, and credential-canary absence. Landlock permits only read-only
+training inputs, a separate writable output parent, and execution-time libraries. The registry and other
+staging-root files are not allowed. Seccomp denies socket creation, so no network namespace or loopback
 setup is required. Expected final output:
 
 ```text
