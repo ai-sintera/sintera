@@ -3,7 +3,7 @@
 **Feature**: `001-mvp`
 **Input**: `spec.md`, `research.md`, `data-model.md`, `architecture.yaml`, `contracts/`, `plan.md`
 **Source of process**: `docs/sdd.md`
-**Status**: T040.1–T040.3 and convergence T922–T937 implemented with executed local and clean-export evidence; T040.4 awaits required PR CI; T900 remains pending
+**Status**: T040.1–T040.4 and convergence T922–T937 implemented with executed local, clean-export, and implementation CI evidence; evidence-only follow-up CI remains pending; T900 remains pending
 
 Every task has stable FR/SC references, exact write territory, dependencies, tests, acceptance, and an
 owner role. `[P]` marks disjoint work that can run in parallel after its dependencies complete.
@@ -529,7 +529,7 @@ fixtures, then roll back an accepted version and compare exact content hashes.
     cover improving, regressed, tied, unchanged, missing baseline, insufficient held-out data,
     malformed/timeout/no-change rejection, exact-hash promotion/rollback, crash resume, and decision replay
 
-- [ ] T040.4 Expose operator decisions and verify T040
+- [x] T040.4 Expose operator decisions and verify T040
   - **FR**: FR-016, FR-017, FR-018, FR-019, FR-020
   - **SC**: SC-008, SC-009
   - **Input**: T040.1–T040.3 implementations and every issue #11 acceptance criterion
@@ -541,8 +541,8 @@ fixtures, then roll back an accepted version and compare exact content hashes.
   - **Acceptance**: Each issue #11 criterion has executed local evidence and final required remote checks;
     no upstream SkillOpt installation, production model quality, or independent final MVP verdict is claimed
   - **Owner**: Verifier
-  - **Evidence**: Local and clean-export checks passed: 128 Rust tests, 45 Python tests, 16 SDD contracts,
-    all three runtime oracles, and dry-run packaging of 12 crates. Required PR CI remains pending
+  - **Evidence**: Passed locally, in clean export `.t040-verified.CKn3vE`, and on implementation PR #27 run
+    52987012541 with all four required checks green; evidence-only follow-up CI remains pending
 
 **Checkpoint**: T040 preserves the original SkillOpt scope. SC-008 and SC-009 require executed
 adapter and held-out evidence, not static schema validation alone.

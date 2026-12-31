@@ -677,7 +677,7 @@ orchestration, final independent verification/evidence, and benchmark evidence r
 
 ### Clean staged-export verification
 
-- **Export**: `/var/lib/bb/projects/ai-sintera/.t040-final.gUlKMm`, created from the staged index into a new
+- **Export**: `/var/lib/bb/projects/ai-sintera/.t040-verified.CKn3vE`, created from the staged index into a new
   empty directory with a local verification commit. The source checkout was not used as a build cache.
 - **Result**: Rust 1.101.0 formatting, Clippy with `-D warnings`, and all 128 tests passed; all 45 Python
   tests passed; SDD accepted 16 contracts and FR/SC traceability; all three runtime oracles passed,
@@ -696,6 +696,11 @@ orchestration, final independent verification/evidence, and benchmark evidence r
   and test-report checks correctly failed. Follow-up run 52980015098 also correctly failed because
   bubblewrap could not configure loopback, and user namespaces were unavailable. The final sandbox uses
   Linux Landlock and seccomp instead; no external runtime is required. Final CI is reported below.
+- **Implementation CI passed**: [run 52987012541](https://github.com/ai-sintera/sintera/actions/runs/52987012541),
+  commit `adb0d84`, passed all four required checks: `Rust quality and tests`, `SDD contracts and architecture`,
+  `Workspace test results`, and `Required PR checks`. The Landlock-based SkillOpt runtime oracle passed.
+- **Evidence-only follow-up**: this documentation update is subject to the same required workflow; its result
+  is reported at the PR rather than presumed from the implementation run.
 
 ## Defects found and corrected during verification
 
