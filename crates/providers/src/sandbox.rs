@@ -140,7 +140,7 @@ pub fn wrap(
     let fd_arguments = fds.arguments();
     let mut wrapped = vec![
         "--die-with-parent".to_owned(),
-        "--unshare-user".to_owned(),
+        "--unshare-user-try".to_owned(),
         "--unshare-pid".to_owned(),
         "--unshare-ipc".to_owned(),
         "--unshare-uts".to_owned(),
