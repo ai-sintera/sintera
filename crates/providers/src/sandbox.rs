@@ -5,6 +5,23 @@ use std::sync::Arc;
 use sintera_domain::{DomainError, DomainResult, ErrorCode};
 
 const OPTIMIZER_PATH: &str = "/opt/sintera/optimizer";
+const SECCOMP_RET_ERRNO: u32 = 0x0005_0000;
+const BPF_LD: u16 = 0x00;
+const BPF_W: u16 = 0x00;
+const BPF_ABS: u16 = 0x20;
+const BPF_JMP: u16 = 0x05;
+const BPF_JEQ: u16 = 0x10;
+const BPF_K: u16 = 0x00;
+const BPF_RET: u16 = 0x06;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct SockFilter {
+    code: u16,
+    jt: u8,
+    jf: u8,
+    k: u32,
+}
 
 /// Locate the exact sandbox runtime used for SkillOpt process isolation.
 pub fn sandbox_executable() -> DomainResult<PathBuf> {
@@ -29,11 +46,15 @@ pub fn sandbox_executable() -> DomainResult<PathBuf> {
 #[derive(Debug)]
 pub(crate) struct FdSet {
     fds: Vec<RawFd>,
+    seccomp_fd: RawFd,
 }
 
 impl FdSet {
     fn from_training_files(files: &[(String, Vec<u8>)]) -> std::io::Result<Self> {
-        let mut set = Self { fds: Vec::new() };
+        let mut set = Self {
+            fds: Vec::new(),
+            seccomp_fd: -1,
+        };
         for (_, bytes) in files {
             let name = std::ffi::CString::new("sintera-training").unwrap();
             // SAFETY: name is NUL-terminated and memfd_create has no path side effects.
@@ -48,6 +69,7 @@ impl FdSet {
                 return Err(std::io::Error::last_os_error());
             }
         }
+        set.seccomp_fd = seccomp_fd()?;
         Ok(set)
     }
 
@@ -61,6 +83,10 @@ impl Drop for FdSet {
         for fd in &self.fds {
             // SAFETY: each descriptor is owned by this set and is not used after Drop.
             unsafe { libc::close(*fd) };
+        }
+        if self.seccomp_fd >= 0 {
+            // SAFETY: seccomp_fd is owned by this set.
+            unsafe { libc::close(self.seccomp_fd) };
         }
     }
 }
@@ -118,9 +144,11 @@ pub fn wrap(
         "--unshare-pid".to_owned(),
         "--unshare-ipc".to_owned(),
         "--unshare-uts".to_owned(),
-        "--unshare-net".to_owned(),
+        "--unshare-uts".to_owned(),
         "--cap-drop".to_owned(),
         "ALL".to_owned(),
+        "--add-seccomp-fd".to_owned(),
+        fds.seccomp_fd.to_string(),
         "--dir".to_owned(),
         "/opt/sintera".to_owned(),
         "--dir".to_owned(),
@@ -182,6 +210,59 @@ pub fn wrap(
     ]);
     wrapped.extend_from_slice(arguments);
     Ok((sandbox, wrapped, fds))
+}
+
+fn seccomp_fd() -> std::io::Result<RawFd> {
+    let instructions = [
+        SockFilter {
+            code: BPF_LD | BPF_W | BPF_ABS,
+            jt: 0,
+            jf: 0,
+            k: 0,
+        },
+        SockFilter {
+            code: BPF_JMP | BPF_JEQ | BPF_K,
+            jt: 0,
+            jf: 1,
+            k: libc::SYS_socket as u32,
+        },
+        SockFilter {
+            code: BPF_RET | BPF_K,
+            jt: 0,
+            jf: 0,
+            k: SECCOMP_RET_ERRNO | (libc::EPERM as u32 & 0x0000_ffff),
+        },
+        SockFilter {
+            code: BPF_RET | BPF_K,
+            jt: 0,
+            jf: 0,
+            k: libc::SECCOMP_RET_ALLOW,
+        },
+    ];
+    let name = std::ffi::CString::new("sintera-seccomp").unwrap();
+    // SAFETY: name is NUL-terminated and memfd_create has no path side effects.
+    let fd = unsafe { libc::memfd_create(name.as_ptr(), 0) };
+    if fd < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let bytes = unsafe {
+        std::slice::from_raw_parts(
+            instructions.as_ptr().cast::<u8>(),
+            std::mem::size_of::<SockFilter>() * instructions.len(),
+        )
+    };
+    if let Err(error) = write_fd(fd, bytes) {
+        // SAFETY: fd is owned by this function on its error path.
+        unsafe { libc::close(fd) };
+        return Err(error);
+    }
+    // SAFETY: fd is a valid memfd descriptor used for the seccomp program.
+    if unsafe { libc::lseek(fd, 0, libc::SEEK_SET) } < 0 {
+        // SAFETY: fd is owned by this function on its error path.
+        unsafe { libc::close(fd) };
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(fd)
 }
 
 fn write_fd(fd: RawFd, bytes: &[u8]) -> std::io::Result<()> {

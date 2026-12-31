@@ -627,7 +627,8 @@ orchestration, final independent verification/evidence, and benchmark evidence r
   and a separate writable output parent, plus read-only optimizer/runtime libraries. Tests deliberately
   read an external credential file, the registry path, modify training, and open a TEST-NET connection;
   every access is denied. The staging root and registry are not mounted, so the optimizer cannot rewrite
-  Rust storage or post-check training bytes. `process_hash` binds both optimizer and bubblewrap bytes.
+  Rust storage or post-check training bytes. A seccomp filter denies socket creation without relying on
+  network-namespace loopback setup. `process_hash` binds both optimizer and bubblewrap bytes.
   Output must be a regular file opened with nonblocking/no-follow semantics.
 - **Trajectory and secret boundary**: Staged files must be canonical `trajectory.v1` documents with correct
   content hashes and declared file count. Raw and decoded JSON strings are scanned for configured secrets;
@@ -694,7 +695,10 @@ orchestration, final independent verification/evidence, and benchmark evidence r
   and architecture passed; Rust failed because GitHub's Ubuntu image has no `bwrap` installed. The aggregate
   and test-report checks correctly failed. The workflow now installs and asserts Ubuntu Noble
   `bubblewrap=0.9.0-1build1` (official .deb SHA-256
-  `dde30d1f24da50446d647ed504ec8dc5a714f171974d054c70a589b48ba38b48`). Follow-up CI is reported below.
+  `dde30d1f24da50446d647ed504ec8dc5a714f171974d054c70a589b48ba38b48`). Follow-up run 52980015098
+  also correctly failed because bubblewrap could not configure loopback on the GitHub runner. Network
+  isolation now uses a raw `sock_filter` seccomp program denying `socket()` rather than a network namespace;
+  local Noble 0.9.0 and current 0.12.0 smoke tests pass. Final CI is reported below.
 
 ## Defects found and corrected during verification
 

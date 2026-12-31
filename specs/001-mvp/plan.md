@@ -41,8 +41,8 @@ the new `coordinator -> evaluator` and `evaluator -> providers` edges and the ad
 T040 implements the immutable skill registry and the already-declared SkillOpt boundary. Migration 2 adds
 skill, version, experiment, and append-only decision projections without changing run events. A bounded
 process adapter stages redacted inputs, verifies exact schema and executable identity, and never imports
-invalid output. Bubblewrap mount/network namespaces restrict the optimizer to staging and read-only runtime
-libraries. A new benchmark manifest and independent evaluator recompute training/held-out scores;
+invalid output. Bubblewrap mount namespaces and seccomp network denial restrict the optimizer to private
+training data and read-only runtime libraries. A new benchmark manifest and independent evaluator recompute training/held-out scores;
 optimizer metrics are never authoritative. Atomic compare-and-swap promotion, exact-hash rollback, run
 version pinning, and the contracted API/CLI commands complete the path. ADR-004 records the dependency,
 storage, evidence, recovery, and compatibility decisions.

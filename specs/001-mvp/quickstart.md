@@ -199,7 +199,8 @@ the actual CLI for promotion/rejection and improving rollback, then independentl
 decisions in SQLite, JSON Schemas, training/held-out scores, seed/model/evaluator/process metadata, exact
 content hashes, immutable triggers, and credential-canary absence. Bubblewrap exposes only read-only
 training inputs, a separate writable output parent, and read-only runtime libraries; the registry and other
-staging-root files are not mounted. It also creates a separate network namespace. Expected final output:
+staging-root files are not mounted. Seccomp denies socket creation, so no network namespace or loopback
+setup is required. Expected final output:
 
 ```text
 SkillOpt validation passed: 8 modes and 9 immutable decisions

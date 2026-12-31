@@ -362,11 +362,6 @@ impl SkillOptAdapter {
             .with_filesystem_sandbox(&root, output_directory, &prepared.training_files)?
             .execute()?;
         if !command.status.success() {
-            let diagnostic = self.forbidden_secrets.iter().fold(
-                String::from_utf8_lossy(&command.stderr).into_owned(),
-                |text, secret| text.replace(secret, "[REDACTED]"),
-            );
-            eprintln!("SkillOpt process stderr (sanitized): {diagnostic}");
             return Err(DomainError::new(
                 ErrorCode::ExecutionFailed,
                 "SkillOpt process exited unsuccessfully; raw stderr was discarded",
