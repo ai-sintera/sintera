@@ -702,6 +702,45 @@ orchestration, final independent verification/evidence, and benchmark evidence r
 - **Evidence-only follow-up**: [run 52988058802](https://github.com/ai-sintera/sintera/actions/runs/52988058802),
   commit `b072ff8`, also passed all four required checks, including the Landlock SkillOpt runtime oracle.
 
+## T938 run-wide concurrency-limit enforcement
+
+### Finding and test-first reproduction
+
+- **Independent finding**: The first T900 reviewer verdict was **FAIL** for source
+  `39ba9bd52f9f1e9604329f31da06f7b3e3bf460d`: FR-006 required run-wide concurrency limits, but
+  `Coordinator::claim_task` did not count active `Leased`/`Running` tasks. The reviewer found the other
+  20 FR and all 10 SC supported, subject to this blocker. No final MVP pass was inferred from that partial result.
+- **Coordinator test-first command**: `cargo test -p sintera-coordinator --test recovery --locked
+  concurrency_limit` before implementation.
+- **Result**: Expected failure, 0/2 new tests passed. With `concurrency_limit=1`, a second independent
+  ready task received a new leased task, starting session, and active lease. The same tests cover idempotent
+  repeated claims, running-task capacity, completion/recovery release, and a valid limit of two.
+- **Storage test-first command**: `cargo test -p sintera-storage --test transactions --locked
+  durable_claim_rejects_active_tasks_above_run_concurrency_limit` before implementation.
+- **Result**: Expected failure. A direct durable projection append accepted the second active claim and
+  committed its event. The regression requires `policy_denied`, unchanged projections, and an unchanged
+  event count. An independent temporary reproduction outside the source checkout failed in the same way.
+
+### Implementation and executed results
+
+- **Guard**: Coordinator rejects only a new `Ready -> Leased` claim when active leased/running tasks already
+  meet `Run.concurrency_limit`; idempotent repeated claims retain their existing result. Storage independently
+  checks the post-transition active count inside the same immediate SQLite transaction after all pre-existing
+  identity/transition validations. An over-limit append rolls back its event and every projection. No public
+  contract, schema migration, dependency, or release setting changed.
+- **Targeted results**: Coordinator passed 11/11 tests across four suites; storage passed 35/35 across four
+  suites. The full pre-existing storage suite initially exposed an error-precedence conflict with
+  `lease_cannot_reference_a_session_from_another_task`; moving the capacity check after the existing identity
+  checks restored `lease_lost` and all storage tests passed on rerun.
+- **Full local gates**: `cargo fmt --all --check`; Clippy with `-D warnings`; `cargo check --workspace
+  --locked`; and `cargo test --workspace --all-features --locked` passed. The workspace suite measured 130/130
+  tests across 42 suites on Rust 1.101.0. All three runtime oracles passed, including SkillOpt's eight modes
+  and nine decisions. SDD accepted 16 contracts and traceability, `uv lock --check` passed, and Python passed
+  45/45 tests. `cargo fmt --all --check` and `git diff --check` passed after the final test-only rollback
+  assertion as well.
+- **Remaining verification boundary**: Clean-export packaging, final-source release rehearsal, required PR CI,
+  and the repeated independent T900 verdict are recorded only after their separate execution.
+
 ## Defects found and corrected during verification
 
 1. The first implementation run exposed a `TypeError` in required-file collection construction and a

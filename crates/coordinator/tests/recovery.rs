@@ -69,10 +69,18 @@ fn new_task(id: &str, key: &str) -> Task {
 }
 
 fn admit_run(store: &mut Store, recovery_budget: u32, second_ready_task: bool) -> Run {
+    let concurrency_limit = if second_ready_task { 2 } else { 1 };
+    admit_run_with_limit(store, recovery_budget, second_ready_task, concurrency_limit)
+}
+
+fn admit_run_with_limit(
+    store: &mut Store,
+    recovery_budget: u32,
+    second_ready_task: bool,
+    concurrency_limit: u32,
+) -> Run {
     let mut run = new_run(recovery_budget);
-    if second_ready_task {
-        run.concurrency_limit = 2;
-    }
+    run.concurrency_limit = concurrency_limit;
     run.transition_to(RunState::Admitted, at(1)).unwrap();
     let mut root = new_task("task-1", "root");
     root.transition_to(TaskState::Ready).unwrap();
@@ -496,4 +504,108 @@ fn recovery_exhaustion_terminates_siblings_before_failed_terminal_state() {
             .is_empty()
     );
     assert_eq!(coordinator.events("run-1").unwrap().len(), event_count);
+}
+
+#[test]
+fn concurrency_limit_rejects_over_capacity_and_restores_capacity_after_completion() {
+    let database = TestDatabase::new("concurrency-completion");
+    let mut store = Store::open(database.path()).unwrap();
+    admit_run_with_limit(&mut store, 1, true, 1);
+    drop(store);
+    let mut coordinator = Coordinator::open(database.path()).unwrap();
+
+    let first_request = claim_request("task-1", 1, 4, 30);
+    coordinator.claim_task(first_request.clone()).unwrap();
+    let repeated = coordinator.claim_task(first_request).unwrap();
+    assert_eq!(repeated.task.id, "task-1");
+    assert_eq!(repeated.lease.id, "lease-1");
+
+    let mut peer_request = claim_request("task-2", 1, 4, 30);
+    peer_request.lease_id = "lease-peer".to_owned();
+    peer_request.session_id = "session-peer".to_owned();
+    let before_denial = coordinator.snapshot("run-1").unwrap();
+    let event_count = coordinator.events("run-1").unwrap().len();
+    let error = coordinator.claim_task(peer_request.clone()).unwrap_err();
+    assert_eq!(error.code(), ErrorCode::PolicyDenied);
+    assert_eq!(coordinator.snapshot("run-1").unwrap(), before_denial);
+    assert_eq!(coordinator.events("run-1").unwrap().len(), event_count);
+
+    coordinator
+        .activate_task("run-1", "task-1", "session-1", 1, at(5))
+        .unwrap();
+    let error = coordinator.claim_task(peer_request.clone()).unwrap_err();
+    assert_eq!(error.code(), ErrorCode::PolicyDenied);
+    coordinator
+        .submit_result("run-1", "task-1", "session-1", 1, "result-1", at(6))
+        .unwrap();
+    coordinator.claim_task(peer_request).unwrap();
+    assert_eq!(
+        coordinator.snapshot("run-1").unwrap(),
+        coordinator.replay("run-1").unwrap()
+    );
+}
+
+#[test]
+fn concurrency_limit_recovers_capacity_and_allows_the_configured_parallelism() {
+    let database = TestDatabase::new("concurrency-recovery");
+    let mut store = Store::open(database.path()).unwrap();
+    admit_run_with_limit(&mut store, 1, true, 1);
+    drop(store);
+    let mut coordinator = Coordinator::open(database.path()).unwrap();
+    coordinator
+        .claim_task(claim_request("task-1", 1, 4, 10))
+        .unwrap();
+    let recovered = coordinator.recover("run-1", at(11), |_| Ok(())).unwrap();
+    assert_eq!(recovered[0].disposition, RecoveryDisposition::Requeued);
+
+    let mut peer_request = claim_request("task-2", 1, 12, 30);
+    peer_request.lease_id = "lease-peer".to_owned();
+    peer_request.session_id = "session-peer".to_owned();
+    coordinator.claim_task(peer_request.clone()).unwrap();
+    let error = coordinator
+        .claim_task(claim_request("task-1", 2, 12, 30))
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::PolicyDenied);
+    coordinator
+        .activate_task("run-1", "task-2", "session-peer", 1, at(13))
+        .unwrap();
+    coordinator
+        .submit_result("run-1", "task-2", "session-peer", 1, "result-peer", at(14))
+        .unwrap();
+    coordinator
+        .claim_task(claim_request("task-1", 2, 15, 40))
+        .unwrap();
+    assert_eq!(
+        coordinator.snapshot("run-1").unwrap(),
+        coordinator.replay("run-1").unwrap()
+    );
+
+    let database = TestDatabase::new("concurrency-two-active");
+    let mut store = Store::open(database.path()).unwrap();
+    admit_run_with_limit(&mut store, 0, true, 2);
+    drop(store);
+    let mut coordinator = Coordinator::open(database.path()).unwrap();
+    coordinator
+        .claim_task(claim_request("task-1", 1, 4, 30))
+        .unwrap();
+    let mut peer_request = claim_request("task-2", 1, 4, 30);
+    peer_request.lease_id = "lease-peer".to_owned();
+    peer_request.session_id = "session-peer".to_owned();
+    coordinator.claim_task(peer_request).unwrap();
+    coordinator
+        .activate_task("run-1", "task-1", "session-1", 1, at(5))
+        .unwrap();
+    coordinator
+        .activate_task("run-1", "task-2", "session-peer", 1, at(5))
+        .unwrap();
+    let snapshot = coordinator.snapshot("run-1").unwrap();
+    assert_eq!(
+        snapshot
+            .tasks
+            .iter()
+            .filter(|task| task.state == TaskState::Running)
+            .count(),
+        2
+    );
+    assert_eq!(snapshot, coordinator.replay("run-1").unwrap());
 }

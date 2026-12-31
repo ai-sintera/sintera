@@ -591,12 +591,16 @@ fn apply_projections(
             .map_err(map_projection_error)?;
     }
 
+    let mut claimed_ready_task = false;
     for task in ordered_tasks(&projections.tasks)? {
         if task.run_id != run_id {
             return Err(
                 DomainError::validation("Task projection does not match Event.run_id").into(),
             );
         }
+        claimed_ready_task |= task.state == TaskState::Leased
+            && load_task(transaction, &task.id)?
+                .is_some_and(|previous| previous.state == TaskState::Ready);
         validate_task_projection(transaction, run_id, task, occurred_at)?;
         let document = serde_json::to_string(task)?;
         transaction
@@ -671,6 +675,24 @@ fn apply_projections(
             return Err(DomainError::new(
                 ErrorCode::LeaseLost,
                 "AgentSession.completed requires same-event Task success and lease cleanup",
+            )
+            .into());
+        }
+    }
+    if claimed_ready_task {
+        let run = load_run(transaction, run_id)?.ok_or_else(|| {
+            DomainError::new(ErrorCode::NotFound, format!("unknown Run.id: {run_id}"))
+        })?;
+        let active_claims: i64 = transaction.query_row(
+            "SELECT COUNT(*) FROM tasks
+             WHERE run_id = ?1 AND state IN ('leased', 'running')",
+            [run_id],
+            |row| row.get(0),
+        )?;
+        if active_claims > i64::from(run.concurrency_limit) {
+            return Err(DomainError::new(
+                ErrorCode::PolicyDenied,
+                "Run.concurrency_limit is exhausted by active task claims",
             )
             .into());
         }
