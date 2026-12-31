@@ -90,6 +90,10 @@ class PullRequestWorkflowTests(unittest.TestCase):
         commands = "\n".join(step.get("run", "") for step in self.steps("rust"))
         self.assertIn("cargo build -p sintera-cli --locked", commands)
         self.assertIn(
+            "cargo build -p sintera-skills --bin sintera-skillopt-experiment-fixture --locked",
+            commands,
+        )
+        self.assertIn(
             "uv run --frozen --group sdd python -I scripts/validate_local_execution.py "
             "--binary target/debug/sintera",
             commands,
@@ -97,6 +101,11 @@ class PullRequestWorkflowTests(unittest.TestCase):
         self.assertIn(
             "uv run --frozen --group sdd python -I scripts/validate_verification.py "
             "--binary target/debug/sintera",
+            commands,
+        )
+        self.assertIn(
+            "uv run --frozen --group sdd python -I scripts/validate_skillopt.py "
+            "--binary target/debug/sintera --fixture-binary target/debug/sintera-skillopt-experiment-fixture",
             commands,
         )
         setup = next(step for step in self.steps("rust") if step.get("uses") == SETUP_UV)
@@ -175,6 +184,7 @@ class PullRequestWorkflowTests(unittest.TestCase):
         self.assertIn("cargo clippy --workspace --all-targets --all-features --locked", documentation)
         self.assertIn("cargo test --workspace --all-features --locked", documentation)
         self.assertIn("./scripts/validate-sdd", documentation)
+        self.assertIn("scripts/validate_skillopt.py", documentation)
         self.assertIn("provider credentials", documentation)
 
 

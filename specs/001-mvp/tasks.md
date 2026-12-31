@@ -3,7 +3,7 @@
 **Feature**: `001-mvp`
 **Input**: `spec.md`, `research.md`, `data-model.md`, `architecture.yaml`, `contracts/`, `plan.md`
 **Source of process**: `docs/sdd.md`
-**Status**: T030 and T915–T921 complete; issue #10 acceptance and PR #26 implementation CI passed; T040 is next, T900 remains pending
+**Status**: T040.1–T040.3 and convergence T922–T937 implemented with executed local and clean-export evidence; T040.4 awaits required PR CI; T900 remains pending
 
 Every task has stable FR/SC references, exact write territory, dependencies, tests, acceptance, and an
 owner role. `[P]` marks disjoint work that can run in parallel after its dependencies complete.
@@ -481,20 +481,23 @@ pending; no future checklist item is marked complete by T030.
 **Independent Test**: Evaluate improving and regressed candidates against fixed baseline and held-out
 fixtures, then roll back an accepted version and compare exact content hashes.
 
-- [ ] T040.1 Implement the immutable Skill Registry
+- [x] T040.1 Implement the immutable Skill Registry
   - **FR**: FR-016
   - **SC**: SC-008
   - **Input**: Skill model and `skill-manifest.v1.json`
-  - **Paths**: `crates/skills/`, `crates/storage/`, skill registry tests
+  - **Paths**: `crates/domain/`, `crates/skills/`, `crates/storage/`, `crates/runner/`,
+    `migrations/0002_skills.sql`, skill registry and migration tests
   - **Depends on**: T030.1, T030.2
-  - **Tests**: Content hash integrity, current-version uniqueness, accepted/rejected history, concurrent
-    promotion attempt
+  - **Tests**: Content hash integrity, current-version uniqueness, accepted/rejected history, migration
+    1->2/reopen, atomic rollback, concurrent compare-current registry mutation, and actual Run identity pinning
   - **Acceptance**: Every run pins a skill version and accepted, rejected, and superseded content stays
     immutable and auditable
   - **Owner**: Implementer
-  - **Evidence**: Pending
+  - **Evidence**: Passed locally; domain 26 tests and storage 34 tests (including migration 1->2,
+    immutable history, concurrent compare-current decisions, promotion/rollback) plus six runner
+    integration tests prove actual registered skill/evaluator identity pinning
 
-- [ ] T040.2 Implement the bounded SkillOpt process adapter
+- [x] T040.2 Implement the bounded SkillOpt process adapter
   - **FR**: FR-014, FR-015, FR-017
   - **SC**: SC-008, SC-009
   - **Input**: Redacted trajectory store and SkillOpt input/output contracts
@@ -505,20 +508,41 @@ fixtures, then roll back an accepted version and compare exact content hashes.
   - **Acceptance**: Invalid or timed-out output is rejected before import; the external process receives
     only staged redacted inputs and cannot promote or access storage
   - **Owner**: Implementer
-  - **Evidence**: Pending
+  - **Evidence**: Passed locally; nine real-process adapter tests cover valid/no-change, malformed and
+    unknown contracts, identity/hash mismatch, input/patch/file/stdout bounds, traversal/symlink rejection,
+    process-group timeout, executable pinning, and credential canaries
 
-- [ ] T040.3 Implement baseline, held-out evaluation, promotion, and rollback
+- [x] T040.3 Implement baseline, held-out evaluation, promotion, and rollback
   - **FR**: FR-012, FR-018, FR-019
   - **SC**: SC-008
-  - **Input**: T040.2 candidates, benchmark manifest, evaluator pack, and fixed seed
-  - **Paths**: `crates/evaluator/`, `crates/skills/`, `benchmarks/`, evaluation tests and fixtures
+  - **Input**: T040.1 registry, `skill-benchmark.v1.json`, `skillopt-evidence.v1.json`, benchmark manifest,
+    evaluator pack, fixed seed, and independently recomputed scores
+  - **Paths**: `crates/evaluator/`, `crates/skills/`, `crates/storage/`, `benchmarks/`, evaluation tests
+    and fixtures
   - **Depends on**: T040.2
   - **Tests**: Improving, regressed, tied, unchanged, missing baseline, insufficient held-out data, and
     rollback fixtures
   - **Acceptance**: Only an independently passing candidate is promotable; rejection leaves current
     skill unchanged and rollback restores the exact previous accepted hash with audit evidence
   - **Owner**: Evaluator
-  - **Evidence**: Pending
+  - **Evidence**: Passed locally; seven end-to-end experiment tests plus `scripts/validate_skillopt.py`
+    cover improving, regressed, tied, unchanged, missing baseline, insufficient held-out data,
+    malformed/timeout/no-change rejection, exact-hash promotion/rollback, crash resume, and decision replay
+
+- [ ] T040.4 Expose operator decisions and verify T040
+  - **FR**: FR-016, FR-017, FR-018, FR-019, FR-020
+  - **SC**: SC-008, SC-009
+  - **Input**: T040.1–T040.3 implementations and every issue #11 acceptance criterion
+  - **Paths**: `crates/api/`, `crates/cli/`, `specs/001-mvp/evidence.md`,
+    `specs/001-mvp/checklists/`, `specs/001-mvp/quickstart.md`, `README.md`, `docs/ci.md`
+  - **Depends on**: T040.3
+  - **Tests**: Contracted `skill promote`/`skill rollback` commands, decision replay, full locked Rust
+    format/check/Clippy/test set, all Python/SDD gates, clean staged export, scoped Converge, and PR CI
+  - **Acceptance**: Each issue #11 criterion has executed local evidence and final required remote checks;
+    no upstream SkillOpt installation, production model quality, or independent final MVP verdict is claimed
+  - **Owner**: Verifier
+  - **Evidence**: Local and clean-export checks passed: 128 Rust tests, 45 Python tests, 16 SDD contracts,
+    all three runtime oracles, and dry-run packaging of 12 crates. Required PR CI remains pending
 
 **Checkpoint**: T040 preserves the original SkillOpt scope. SC-008 and SC-009 require executed
 adapter and held-out evidence, not static schema validation alone.
@@ -531,7 +555,7 @@ adapter and held-out evidence, not static schema validation alone.
   - **SC**: SC-001, SC-002, SC-003, SC-004, SC-005, SC-006, SC-007, SC-008, SC-009, SC-010
   - **Input**: All completed tasks, checklists, and evidence
   - **Paths**: `specs/001-mvp/evidence.md`, `specs/001-mvp/checklists/`, documentation corrections only
-  - **Depends on**: T003, T030.1, T030.2, T040.3
+  - **Depends on**: T003, T030.1, T030.2, T040.3, T040.4
   - **Tests**: Clean-machine quickstart, full CI, recovery and hash replay, held-out evaluation, release
     rehearsal, security checklist, and independent artifact review
   - **Acceptance**: Every FR has implementation and tests, every SC has measured evidence, migration
@@ -554,14 +578,14 @@ adapter and held-out evidence, not static schema validation alone.
 | FR-009 | SC-005 | T030.1 | Killed-worker and restart fixture | Passed locally; no dangling lease and bounded attempts |
 | FR-010 | SC-005 | T030.1 | Pause/resume/cancel integration fixture | Passed locally, including real child termination and durable guards |
 | FR-011 | SC-006 | T030.2 | Candidate mismatch and stale-result rejection | Passed locally for checks, review, trajectories, evidence, and terminal events |
-| FR-012 | SC-006, SC-008 | T030.2, T040.3 | Executor cannot override independent rejection | T030 passed locally; SkillOpt promotion remains pending T040.3 |
+| FR-012 | SC-006, SC-008 | T030.2, T040.3 | Executor cannot override independent rejection | T030 and T040 independent evaluator/storage rechecks passed locally |
 | FR-013 | SC-007 | T030.2 | Immutable evidence and full hash replay | Passed locally; independent Python and Rust replay |
-| FR-014 | SC-004, SC-007 | T020, T040.2 | Canonical trajectory schema and replay tests | T020/T030 generated schema/hash/evidence replay passed locally; optimizer replay pending T040.2 |
-| FR-015 | SC-009 | T020, T040.2 | Credential canary and denied-path tests | T020/T030 local persistence/path/CLI/evidence canary checks passed; optimizer input pending T040.2 |
-| FR-016 | SC-008 | T040.1 | Immutable version and current-pointer tests | Pending |
-| FR-017 | SC-008 | T040.2 | Malformed, unknown, oversized, traversal, and timeout fixtures | Pending |
-| FR-018 | SC-008 | T040.3 | Baseline and held-out improving/regressed fixtures | Pending |
-| FR-019 | SC-008 | T040.3 | Exact-hash rollback fixture | Pending |
+| FR-014 | SC-004, SC-007 | T020, T040.2 | Canonical trajectory schema and replay tests | T020/T030 evidence and T040 staged trajectory/hash/count and crash-resume checks passed locally |
+| FR-015 | SC-009 | T020, T040.2 | Credential canary and denied-path tests | T020/T030 canaries plus T040 decoded-secret, mount/network, storage/path isolation checks passed locally |
+| FR-016 | SC-008 | T040.1 | Immutable version and current-pointer tests | Passed locally; migration, immutable lineage, current uniqueness, concurrent promotion, and ordered replay |
+| FR-017 | SC-008 | T040.2 | Malformed, unknown, oversized, traversal, and timeout fixtures | Passed locally, including bubblewrap mount/network isolation, decoded secrets, and FIFO rejection |
+| FR-018 | SC-008 | T040.3 | Baseline and held-out improving/regressed fixtures | Passed locally and in independent Python runtime oracle; all eight modes pass |
+| FR-019 | SC-008 | T040.3 | Exact-hash rollback fixture | Passed locally and in independent runtime oracle; stale repeated promotion fails safely |
 | FR-020 | SC-002, SC-010 | T000.9, T001, T002, T003 | Required local, workspace, PR, and release gate results | Passed for T000–T003; see `evidence.md` and linked PR/release runs |
 | FR-021 | SC-010 | T003 | Repeated source build, checksum comparison, failed-gate rehearsal | Passed; binary SHA-256 matched within and across both remote rehearsals; no rehearsal release exists |
 
@@ -574,8 +598,8 @@ T000.6 + T000.7 -> T000.10
 all T000 subtasks -> T000.11 -> T001 -> T002 -> T003
 T001 -> T010 -> T020 -> T030.0 -> T030.1 + T030.2
 T030.1 + T030.2 -> T030.3
-T030.1 + T030.2 -> T040.1 -> T040.2 -> T040.3
-T003 + T030.1 + T030.2 + T040.3 -> T900
+T030.1 + T030.2 -> T040.1 -> T040.2 -> T040.3 -> T040.4
+T003 + T030.1 + T030.2 + T040.3 + T040.4 -> T900
 ```
 
 T000.3, T000.4, and T000.5 have disjoint primary paths after initialization. T000.7 and T000.10 are
@@ -616,3 +640,34 @@ by this plan.
 - [x] T919 Reconcile and terminate every sibling session and lease before committing recovery-budget exhaustion as Run.failed per FR-009 and Constitution VI (partial)
 - [x] T920 Reject lease-only renewal while a Run is cancelling or terminal to complete the T916 durable heartbeat guard per FR-010 (partial)
 - [x] T921 Reject unknown fields in evaluator identity during evidence deserialization and replay per evidence-bundle.v1 and FR-013 (partial)
+
+## Phase 11: Convergence
+
+- [x] T922 CRITICAL Enforce kernel filesystem/network isolation for SkillOpt processes per Constitution III, FR-017, and SC-009 (contradicts)
+- [x] T923 CRITICAL Scan decoded baseline, trajectory, and output strings for escaped secrets before launch/import per Constitution III, FR-015, and SC-009 (partial)
+- [x] T924 Require regular non-following output files and nonblocking bounded reads per FR-017 and Constitution VI (partial)
+- [x] T925 Record rejection against a superseded baseline without changing the unrelated current version per FR-016, FR-018, and Constitution V (partial)
+- [x] T926 Resume failed validating experiments into rejection after a crash per FR-018, Constitution VI, and ADR-004 (partial)
+- [x] T927 Resolve the existing current accepted fixture baseline on repeated local runs per FR-016 and ADR-004 (contradicts)
+- [x] T928 Reject stale repeated promotion after rollback instead of reporting a superseded target as current per FR-018, FR-019, and cli.v1 (contradicts)
+- [x] T929 Bind held-out manifest hashes, training bundle hashes, and trajectory counts to actual staged data per FR-018, Constitution V, and skill-benchmark.v1 (partial)
+- [x] T930 Protect and cross-check immutable lineage metadata and replay ordered registry decisions per FR-016 and ADR-004 (partial)
+- [x] T931 Align semver label validation and required benchmark training trajectory count with published contracts per Constitution II, FR-016, and FR-018 (contradicts)
+- [x] T932 Make training.trajectory_count required in the benchmark contract to match Rust deserialization per Constitution II and skill-benchmark.v1 (contradicts)
+
+## Phase 12: Convergence
+
+- [x] T933 CRITICAL Mount only read-only training inputs and a separate writable output directory, never registry storage or the whole staging root, per Constitution III, FR-015, and FR-017 (contradicts)
+- [x] T934 Allow valid resumed Optimizing -> Validating transitions with accepted or superseded lineage baselines per FR-016, FR-018, and ADR-004 (partial)
+
+## Phase 13: Convergence
+
+- [x] T935 CRITICAL Reject symlinked mount components and recheck canonical training/output overlap and sensitive targets per Constitution III, FR-015, FR-017, and T933 (contradicts)
+
+## Phase 14: Convergence
+
+- [x] T936 CRITICAL Require empty output directories and pass private read-only training bytes rather than hard-linkable source mounts per Constitution III, FR-015, FR-017, and T935 (contradicts)
+
+## Phase 15: Convergence
+
+- [x] T937 Preserve the original training bundle root in private data-mount destinations per FR-017 and T936 (partial)

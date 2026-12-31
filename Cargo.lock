@@ -244,6 +244,7 @@ dependencies = [
  "sintera-coordinator",
  "sintera-domain",
  "sintera-runner",
+ "sintera-skills",
 ]
 
 [[package]]
@@ -251,7 +252,13 @@ name = "sintera-cli"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "sha2",
  "sintera-api",
+ "sintera-domain",
+ "sintera-skillopt-adapter",
+ "sintera-skills",
+ "sintera-storage",
+ "time",
 ]
 
 [[package]]
@@ -318,14 +325,38 @@ dependencies = [
  "sintera-domain",
  "sintera-harnesses",
  "sintera-providers",
+ "sintera-skills",
  "sintera-storage",
  "sintera-worktree",
  "time",
 ]
 
 [[package]]
+name = "sintera-skillopt-adapter"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sintera-domain",
+ "sintera-providers",
+ "time",
+]
+
+[[package]]
 name = "sintera-skills"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "sintera-domain",
+ "sintera-evaluator",
+ "sintera-skillopt-adapter",
+ "sintera-storage",
+ "time",
+]
 
 [[package]]
 name = "sintera-storage"

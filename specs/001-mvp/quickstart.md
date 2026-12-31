@@ -1,10 +1,11 @@
 # Quickstart: Sintera Development
 
 This quickstart covers the T000 development workflow, T001 workspace boundaries, T010 domain and
-SQLite storage behavior, the T020 deterministic local execution fixture, and T030 recovery and final
-verification. T020's additive `sintera execute` command stops in `verifying`; `sintera run` completes
-only after independent checks, review, immutable evidence, and replay. SkillOpt promotion and the final
-independent MVP verdict remain later-task boundaries.
+SQLite storage behavior, the T020 deterministic local execution fixture, T030 recovery and final
+verification, and T040 SkillOpt evaluation and promotion. T020's additive `sintera execute` command stops
+in `verifying`; `sintera run` completes only after independent checks, review, immutable evidence, and
+replay. T040's optimizer fixture exercises a real bounded process and reproducible promotion/rollback.
+The final independent MVP verdict remains the T900 boundary.
 
 ## Prerequisites
 
@@ -12,6 +13,7 @@ independent MVP verdict remain later-task boundaries.
 - `uv` (tested with 0.13.15)
 - Python 3.11 or newer, installable through `uv`
 - `rustup`, used to install the exact toolchain committed in `rust-toolchain.toml`
+- `bubblewrap` (`bwrap`) 0.12.0 for SkillOpt mount/network process isolation
 
 ## Prepare a clean checkout
 
@@ -175,8 +177,59 @@ The Python helper invokes actual `sintera run`, validates run/evidence/trajector
 format checking, independently recomputes the complete SQLite hash chain, compares terminal event and
 file bundles, verifies pack/source and all artifact hashes, derives the terminal decision, checks
 read-only permissions, and scans for a credential canary. The same helper is a required CI step. Only the
-built-in deterministic `fixture-checks` pack is supported; arbitrary external evaluator commands and
-SkillOpt promotion remain out of scope.
+built-in deterministic `fixture-checks` pack is supported for repository verification; arbitrary external
+evaluator commands remain out of scope. SkillOpt uses its own separate benchmark/evaluator boundary below.
+
+## Evaluate and promote a SkillOpt fixture
+
+Build the CLI and deterministic experiment fixture, then run the independent SkillOpt oracle:
+
+```bash
+cargo build -p sintera-cli --locked
+cargo build -p sintera-skills --bin sintera-skillopt-experiment-fixture --locked
+uv run --frozen --group sdd python -I scripts/validate_skillopt.py \
+  --binary target/debug/sintera \
+  --fixture-binary target/debug/sintera-skillopt-experiment-fixture
+```
+
+The helper executes eight real optimizer-process experiments in new temporary directories: improving,
+regressed, tied, unchanged, malformed, timed-out, no-change, and insufficient held-out data. It invokes
+the actual CLI for promotion/rejection and improving rollback, then independently checks nine immutable
+decisions in SQLite, JSON Schemas, training/held-out scores, seed/model/evaluator/process metadata, exact
+content hashes, immutable triggers, and credential-canary absence. Bubblewrap exposes only read-only
+training inputs, a separate writable output parent, and read-only runtime libraries; the registry and other
+staging-root files are not mounted. It also creates a separate network namespace. Expected final output:
+
+```text
+SkillOpt validation passed: 8 modes and 9 immutable decisions
+```
+
+The canonical inputs are `benchmarks/skill-fixture.json` and
+`benchmarks/skill-training-trajectory.json`; package-local copies are byte-synchronized and independently
+hash-tested. The benchmark pins separate splits, seed 42, and the deterministic evaluator model/source
+hash. Optimizer-reported metrics are ignored.
+
+For any already-created experiment in the current repository's `.sintera/sintera.db`, use:
+
+```bash
+target/debug/sintera skill promote <experiment-id> --json
+target/debug/sintera skill rollback <skill-id> --to <version-id> --json
+```
+
+Promotion succeeds only for an independently improving `validating` experiment. Rejected experiments
+return nonzero without changing current content. Rollback requires a superseded previously accepted
+version, restores its exact hash, and appends reproducible evidence rather than deleting history. The
+fixture proves adapter and evidence mechanics only; no upstream SkillOpt package, production model
+quality, or external optimizer installation is claimed.
+
+Run the focused Rust suites as well:
+
+```bash
+cargo test -p sintera-storage --test skills --locked
+cargo test -p sintera-skillopt-adapter --locked
+cargo test -p sintera-skills --test evaluation --locked
+cargo test -p sintera-cli --test skill --locked
+```
 
 ## Run negative validation tests
 
@@ -198,11 +251,11 @@ report; local success is not a substitute for those remote checks.
 ## Review the feature
 
 1. Read `spec.md` for behavior and non-goals.
-2. Read `research.md` and `decisions/ADR-001.md` through `ADR-003.md` for sources and technical decisions.
+2. Read `research.md` and `decisions/ADR-001.md` through `ADR-004.md` for sources and technical decisions.
 3. Inspect `architecture.yaml`, `data-model.md`, and `contracts/` before runtime implementation.
 4. Use `tasks.md` for dependency order and the verification matrix.
-5. Use `evidence.md` to distinguish executed T000–T003, T010, T020, and T030 checks from pending
-   SkillOpt evidence and the final independent MVP verdict.
+5. Use `evidence.md` to distinguish executed T000–T003, T010, T020, T030, and T040 checks from the
+   final independent T900 verdict.
 
 ## Roll back the bootstrap
 

@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:skillopt-evidence:v1",
+  "title": "Sintera SkillOpt Decision Evidence 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "decision_id", "experiment_id", "skill_id", "decision", "reason_code", "from_version_id", "target_version_id", "target_content_hash", "evaluation", "created_at", "content_hash"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "decision_id": {"type": "string", "minLength": 1},
+    "experiment_id": {"type": ["string", "null"], "minLength": 1},
+    "skill_id": {"type": "string", "minLength": 1},
+    "decision": {"enum": ["promoted", "rejected", "rolled_back"]},
+    "reason_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "from_version_id": {"type": ["string", "null"], "minLength": 1},
+    "target_version_id": {"type": ["string", "null"], "minLength": 1},
+    "target_content_hash": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+    "evaluation": {
+      "oneOf": [
+        {"type": "null"},
+        {"$ref": "#/$defs/evaluation"}
+      ]
+    },
+    "created_at": {"type": "string", "format": "date-time"},
+    "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  },
+  "$defs": {
+    "case": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "required_text", "forbidden_text"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "required_text": {"type": "string", "minLength": 1},
+        "forbidden_text": {"type": "string"}
+      }
+    },
+    "split": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["manifest_hash", "cases"],
+      "properties": {
+        "manifest_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "trajectory_count": {"type": "integer", "minimum": 1},
+        "minimum_cases": {"type": "integer", "minimum": 1},
+        "cases": {"type": "array", "items": {"$ref": "#/$defs/case"}}
+      }
+    },
+    "benchmark": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "benchmark_id", "skill_id", "baseline_version_id", "training", "held_out", "seed", "evaluator", "metric", "minimum_improvement", "content_hash"],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "benchmark_id": {"type": "string", "minLength": 1},
+        "skill_id": {"type": "string", "minLength": 1},
+        "baseline_version_id": {"type": "string", "minLength": 1},
+        "training": {"allOf": [{"$ref": "#/$defs/split"}, {"required": ["trajectory_count"]}]},
+        "held_out": {
+          "allOf": [{"$ref": "#/$defs/split"}, {"required": ["minimum_cases"]}]
+        },
+        "seed": {"type": "integer"},
+        "evaluator": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "version", "model", "content_hash"],
+          "properties": {
+            "id": {"type": "string", "minLength": 1},
+            "version": {"type": "string", "minLength": 1},
+            "model": {"type": "string", "minLength": 1},
+            "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+          }
+        },
+        "metric": {"const": "required_text_accuracy"},
+        "minimum_improvement": {"type": "number", "minimum": 0, "maximum": 1},
+        "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    },
+    "evaluation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "baseline_version_id", "baseline_content_hash", "candidate_version_id", "candidate_content_hash", "training_bundle_hash", "optimizer", "benchmark", "baseline_training_score", "candidate_training_score", "baseline_held_out_score", "candidate_held_out_score", "gate_failures", "created_at", "content_hash"],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "baseline_version_id": {"type": ["string", "null"], "minLength": 1},
+        "baseline_content_hash": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+        "candidate_version_id": {"type": "string", "minLength": 1},
+        "candidate_content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "training_bundle_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "optimizer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "version", "model", "process_hash"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "version": {"type": "string", "minLength": 1},
+            "model": {"type": "string", "minLength": 1},
+            "process_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+          }
+        },
+        "benchmark": {"$ref": "#/$defs/benchmark"},
+        "baseline_training_score": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "candidate_training_score": {"type": "number", "minimum": 0, "maximum": 1},
+        "baseline_held_out_score": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "candidate_held_out_score": {"type": "number", "minimum": 0, "maximum": 1},
+        "gate_failures": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}},
+        "created_at": {"type": "string", "format": "date-time"},
+        "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"decision": {"const": "promoted"}}},
+      "then": {"required": ["experiment_id", "from_version_id", "target_version_id", "target_content_hash", "evaluation"], "properties": {"experiment_id": {"type": "string"}, "from_version_id": {"type": "string"}, "target_version_id": {"type": "string"}, "target_content_hash": {"type": "string"}, "evaluation": {"$ref": "#/$defs/evaluation"}, "reason_code": {"const": "independent_gate_passed"}}}
+    },
+    {
+      "if": {"properties": {"decision": {"const": "rolled_back"}}},
+      "then": {"required": ["from_version_id", "target_version_id", "target_content_hash"], "properties": {"experiment_id": {"type": "null"}, "from_version_id": {"type": "string"}, "target_version_id": {"type": "string"}, "target_content_hash": {"type": "string"}, "evaluation": {"type": "null"}}}
+    }
+  ],
+  "examples": [{
+    "schema_version": "1.0",
+    "decision_id": "decision-001",
+    "experiment_id": "experiment-001",
+    "skill_id": "skill-001",
+    "decision": "rejected",
+    "reason_code": "held_out_regression",
+    "from_version_id": "skill-version-001",
+    "target_version_id": "skill-version-002",
+    "target_content_hash": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+    "evaluation": null,
+    "created_at": "2026-12-31T00:00:00Z",
+    "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera skills coordinator and independent evaluator",
+    "consumers": ["Sintera Skill Registry", "Sintera CLI", "Evidence replay and audit"],
+    "compatibility": "Unknown majors fail closed. Promotion requires independent passing evaluation; rollback preserves prior decisions and exact immutable content hashes.",
+    "hashRule": "Each content_hash is SHA-256 over its canonical object excluding that field. Optimizer metrics are not copied into evaluation; scores are independently recomputed from the embedded benchmark. optimizer.process_hash is SHA-256 over the string '<optimizer-sha256>:<bubblewrap-sha256>', binding both the optimizer and its sandbox runtime.",
+    "invalidExamples": [{"schema_version": "1.0", "decision_id": "decision-001", "experiment_id": "experiment-001", "skill_id": "skill-001", "decision": "promoted", "reason_code": "independent_gate_passed", "from_version_id": "skill-version-001", "target_version_id": "skill-version-002", "target_content_hash": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789", "evaluation": null, "created_at": "2026-12-31T00:00:00Z", "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}]
+  }
+}

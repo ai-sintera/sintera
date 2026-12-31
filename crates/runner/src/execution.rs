@@ -17,6 +17,7 @@ use sintera_domain::{
 };
 use sintera_harnesses::{HarnessContext, HarnessOutput, StructuredHarness};
 use sintera_providers::{DeterministicProvider, Provider, ProviderMessageRole};
+use sintera_skills::{ensure_fixture_baseline, fixture_evaluator_version_id};
 use sintera_storage::{ProjectionSet, Store};
 use sintera_worktree::{Worktree, WorktreeManager, create_contained_directory, resolve_head};
 
@@ -268,8 +269,15 @@ impl<'a> Runtime<'a> {
             .map(|task| (task.key.clone(), task.id.clone()))
             .collect();
         let graph = TaskGraph::new(tasks)?;
-        let store = Store::open(&database_path)
+        let mut store = Store::open(&database_path)
             .map_err(|_| execution_error("unable to open the durable local execution store"))?;
+        let skill_version = ensure_fixture_baseline(&mut store)
+            .map_err(|_| execution_error("unable to register the deterministic skill baseline"))?;
+        run.skill_version_id = Some(skill_version.version_id);
+        run.evaluator_version_id =
+            Some(fixture_evaluator_version_id().map_err(|_| {
+                execution_error("unable to pin the deterministic evaluator identity")
+            })?);
         Ok(Self {
             config,
             provider,

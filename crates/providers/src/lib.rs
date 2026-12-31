@@ -3,6 +3,7 @@
 mod contract;
 mod deterministic;
 mod process;
+mod sandbox;
 
 pub use contract::{
     ProviderMessage, ProviderMessageRole, ProviderRequest, ProviderResponse, ProviderReview,
@@ -10,6 +11,7 @@ pub use contract::{
 };
 pub use deterministic::DeterministicProvider;
 pub use process::{BoundedCommand, BoundedCommandOutput, ProcessProvider};
+pub use sandbox::sandbox_executable;
 
 use std::path::Path;
 

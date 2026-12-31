@@ -3,6 +3,7 @@
 mod artifacts;
 mod fixture_check;
 mod model;
+mod skill;
 
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
@@ -20,6 +21,7 @@ pub use model::{
     ArtifactHash, CheckRecord, CheckStatus, EvaluationReport, EvaluatorIdentity, EvidenceBundle,
     RecoveryEvent, ReviewDecision, ReviewRecord, VerificationRequest,
 };
+pub use skill::{SkillEvaluationRequest, evaluate_skill};
 
 use artifacts::{load_artifacts, read_artifact};
 use model::{candidate_mismatch, canonical_hash, validate_hex};

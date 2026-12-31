@@ -599,6 +599,94 @@ orchestration, final independent verification/evidence, and benchmark evidence r
   `Required PR checks`. Merge was not performed. This evidence-only follow-up is subject to the same
   required workflow; its final run is reported at the PR rather than presumed from this earlier commit.
 
+## T040 SkillOpt registry, isolated adapter, and independent evaluation
+
+### Immutable registry, migration, and run identity
+
+- **Migration and transaction tests**: `cargo test -p sintera-domain --locked` and
+  `cargo test -p sintera-storage --locked` passed 27/27 and 34/34 tests. Migration 0->1->2 and 1->2 preserve
+  run/event tables; immutable version history, current uniqueness, document/column lineage, concurrent
+  compare-current promotion, idempotent promotion/rollback, exact-hash rollback, and stale-baseline
+  rejection are covered. SQLite triggers reject content/history/decision mutation and document mismatches.
+- **Actual local execution**: `cargo test -p sintera-runner --locked` passed 6/6 integration tests. Every
+  admitted local run pins a registered skill version and content-pinned evaluator identity. Existing
+  registries resolve their current accepted version rather than recreating genesis after promotion.
+- **Decision replay**: Insertion-ordered replay reproduces every status and current pointer from genesis
+  through promotion/rejection/rollback, including unrelated current changes and failed validating resume.
+  Tampered lineage or decision metadata fails mirror checks and replay. CLI and API return schema-valid
+  `skill-manifest.v1` documents; unknown experiments do not create a registry.
+
+### Bounded and sandboxed SkillOpt process adapter
+
+- **Command**: `cargo test -p sintera-skillopt-adapter --locked`.
+- **Result**: Passed 19/19 tests. Real subprocesses cover valid/no-change, malformed JSON, unknown schema,
+  identity/hash mismatch, nonzero exit, oversized input/patch/file/stdout, path traversal and symlink escape,
+  empty/invalid trajectories, trajectory-count mismatch, executable pinning, timeout/process lifetime,
+  FIFO rejection without blocking, and recursive decoded multiline-secret rejection.
+- **Kernel isolation**: Bubblewrap 0.12.0 mount/network namespaces expose only read-only training inputs
+  and a separate writable output parent, plus read-only optimizer/runtime libraries. Tests deliberately
+  read an external credential file, the registry path, modify training, and open a TEST-NET connection;
+  every access is denied. The staging root and registry are not mounted, so the optimizer cannot rewrite
+  Rust storage or post-check training bytes. `process_hash` binds both optimizer and bubblewrap bytes.
+  Output must be a regular file opened with nonblocking/no-follow semantics.
+- **Trajectory and secret boundary**: Staged files must be canonical `trajectory.v1` documents with correct
+  content hashes and declared file count. Raw and decoded JSON strings are scanned for configured secrets;
+  a secret in baseline, trajectory, or output fails before launch/import and is never persisted by the adapter.
+
+### Independent held-out evaluation, promotion, and rollback
+
+- **Command**: `cargo test -p sintera-skills --locked` and `cargo test -p sintera-cli --locked`.
+- **Result**: Passed all 10 skills and 6 CLI tests. Improving candidates reach `validating` and promote;
+  regressed, tied, unchanged, malformed, timed-out, no-change, missing-baseline, unpinned-evaluator, and
+  insufficient-held-out cases cannot promote. Rejection leaves current unchanged even when another
+  experiment has already promoted a new version. A failed `validating` experiment resumes into rejection.
+- **Evidence reproducibility**: `benchmarks/skill-fixture.json` pins training/held-out cases, seed 42,
+  evaluator model/version/source hash, and its own content hash. Held-out hash binds canonical cases;
+  training manifest/bundle hashes and staged trajectory count bind actual data. Optimizer-reported metrics
+  are ignored. Promotion and rollback produce append-only `skillopt-evidence.v1` decisions with exact
+  immutable hashes. A stale repeated promotion after rollback fails rather than reporting superseded content
+  as current. `skill promote` and `skill rollback` exercise actual CLI exit codes and immutable history.
+
+### Independent runtime oracle and full local gates
+
+- **Command**: `cargo build -p sintera-cli --locked`, `cargo build -p sintera-skills --bin
+  sintera-skillopt-experiment-fixture --locked`, and `uv run --frozen --group sdd python -I
+  scripts/validate_skillopt.py --binary target/debug/sintera --fixture-binary
+  target/debug/sintera-skillopt-experiment-fixture`.
+- **Result**: Passed eight real optimizer-process experiments and nine immutable decisions: improving,
+  regressed, tied, unchanged, malformed, timeout, no-change, and insufficient held-out data. Python invokes
+  actual CLI promotion/rejection and improving rollback, then independently validates SQLite evidence,
+  JSON Schemas, scores, seed/model/evaluator/process metadata, exact hashes, immutable triggers, and canary
+  absence. The same helper is in required Rust CI.
+- **Full gates**: Rust 1.101.0 formatting and Clippy with `-D warnings` passed; `cargo test --workspace
+  --all-features --locked` passed 128/128 tests. Python `unittest` discovery passed 45/45 tests. SDD
+  validation accepted 16 contracts, architecture, required artifacts, and FR/SC traceability. Both previous
+  execution/verification oracles still pass. `uv lock --check` and `git diff --check` passed.
+- **Convergence**: Initial T040 Converge found 11 defects recorded as T922–T932: OS isolation, decoded
+  secrets, FIFO output, stale-baseline rejection, failed-validating resume, existing-current registration,
+  stale promotion semantics, split/count binding, lineage replay, semver, and required trajectory count.
+  Follow-up review found registry/training mount exposure (T933), resumed-baseline guards (T934), symlink
+  components (T935), hard-link aliases (T936), and bundle-root path loss (T937). All have regressions and
+  the full gate passes. Final scoped review reports **no findings**.
+- **Packaging**: A new empty `CARGO_TARGET_DIR` dry run packaged and verified all 12 crates. No registry
+  upload occurred. Clean staged-export and required remote PR results are separate evidence, not presumed
+  from local packaging.
+
+
+
+### Clean staged-export verification
+
+- **Export**: `/var/lib/bb/projects/ai-sintera/.t040-final.gUlKMm`, created from the staged index into a new
+  empty directory with a local verification commit. The source checkout was not used as a build cache.
+- **Result**: Rust 1.101.0 formatting, Clippy with `-D warnings`, and all 128 tests passed; all 45 Python
+  tests passed; SDD accepted 16 contracts and FR/SC traceability; all three runtime oracles passed,
+  including all eight SkillOpt modes and nine decisions. `uv lock --check` and `git diff --check` passed.
+  `cargo publish --workspace --dry-run --locked` packaged and verified all 12 crates; every upload aborted
+  as expected by dry run. No release or registry mutation occurred.
+- **External failure and recovery**: The first final-export build stopped with `No space left on device`.
+  Only generated `.t030-*`/`.t040-*` verification directories were removed to reclaim space, never source
+  files. The recreated export completed the complete command set successfully.
+
 ## Defects found and corrected during verification
 
 1. The first implementation run exposed a `TypeError` in required-file collection construction and a
@@ -648,6 +736,20 @@ orchestration, final independent verification/evidence, and benchmark evidence r
     T911–T914 record their fixes and passing regressions; the follow-up Converge found no remaining scoped
     gaps. One early-exit test initially read `/proc` too quickly during stress repetition; a bounded poll
     replaced the single read, then both final process regressions passed 20/20 repetitions.
+14. T040 registry tests initially rejected genesis `accepted -> superseded` because parent was incorrectly
+    required for every non-candidate status. The transition guard was corrected and all promotion, rollback,
+    and concurrent compare-current tests passed on rerun.
+15. Sandbox bring-up found a file-vs-directory Landlock rule error, an unsupported bubblewrap flag, and a
+    `BrokenPipe` race for early-exit commands. The final adapter uses supported bubblewrap namespaces and
+    correct file rules, preserves early-close semantics without hiding exit status, and passes outside-file,
+    network, timeout, FIFO, and all existing process suites.
+16. Benchmark replay caught a self-included content hash, a struct-vs-map canonicalization mismatch, and an
+    evaluator source-hash update after formatting. All three were recomputed under the documented rules;
+    package/root copies and independent Rust/Python replay now agree.
+17. Converge reproduced stale-baseline and failed-validating resume defects, stale promotion after rollback,
+    lineage mirror drift, and semver/schema disagreements. Dedicated regressions now prove rejection without
+    unrelated current mutation, insertion-ordered replay, stale-promote failure, and contract consistency.
+    A first package verification hit stale build artifacts; a fresh empty target packaged every crate cleanly.
 
 ## Known limitations
 
@@ -661,8 +763,10 @@ orchestration, final independent verification/evidence, and benchmark evidence r
   production network provider. Only the fixed built-in `fixture-checks` evaluator is admitted; arbitrary
   external packs, freehand execution, and distributed recovery are not implemented.
 - T030 supplies executed SC-004–SC-007 evidence and covers canaries in trajectories, logs, candidate,
-  SQLite, and evidence. Held-out SkillOpt evaluation, optimizer-input canary coverage, promotion, and
-  rollback remain T040; the final all-MVP independent verdict remains T900.
+  SQLite, and evidence. T040 adds executed SkillOpt registry, isolated process, held-out promotion,
+  rollback, and ordered replay evidence. Only the deterministic optimizer/evaluator fixtures are exercised;
+  no upstream SkillOpt installation, production model-quality result, or external optimizer deployment is
+  claimed. Bubblewrap 0.12.0 is required for SkillOpt isolation. The final all-MVP verdict remains T900.
 - Static schema and architecture validation does not prove runtime behavior.
 - The T000 clean export test used the staged Git index and a new empty directory, not a second
   networked clone. The pinned Spec Kit installation itself was tested from its official remote source.
@@ -675,15 +779,14 @@ orchestration, final independent verification/evidence, and benchmark evidence r
 - No production GitHub release, crates.io upload, registry failure, or public rollback was executed.
   Dry runs and rehearsal runs do not prove the configured registry credential or production recovery.
   Rollback documentation was inspected, and local checksum restoration mechanics were executed.
-- An independent final reviewer verdict for T000, T001, T002, T003, T010, T020, T030, or the complete
+- An independent final reviewer verdict for T000, T001, T002, T003, T010, T020, T030, T040, or the complete
   MVP has not been issued; this evidence is an implementing-agent self-check. Scoped Converge and any
   scoped read-only review are not a substitute for the final independent T900 verdict.
 
 ## Reviewer decision
 
-- **Verdict**: T000, T001, T002, T003, T010, T020, and scoped T030 acceptance checks passed locally, in
-  clean export, and on PR #26's implementation run (4/4 checks). The evidence-only update uses the same
-  required workflow. No independent final verdict has been issued; T040/T900 remain pending and the MVP
-  remains active.
+- **Verdict**: T000, T001, T002, T003, T010, T020, T030, and T040 acceptance checks passed locally;
+  clean-export and required PR checks are reported at their own links. No independent final verdict has
+  been issued; T900 remains pending and the MVP remains active.
 - **Reviewer**: Implementing agent, self-check only
-- **Timestamp**: 2026-12-30 (UTC)
+- **Timestamp**: 2026-12-31 (UTC)

@@ -61,9 +61,9 @@
   paths; only the declared trusted Rust coordinator/evaluator boundary owns durable state.
 - [x] Candidate acceptance requires independently auditable checks/review and event-anchored evidence.
 
-## Intentionally pending T040/T900 security gates
+## Executed T040 and pending T900 security gates
 
-- [ ] Optimizer process timeout and termination tests pass.
-- [ ] Credential canaries are absent from optimizer input.
-- [ ] SkillOpt external adapters cannot access Rust storage or arbitrary repository paths.
-- [ ] Skill promotion and rollback decisions are independently auditable.
+- [x] Optimizer process timeout and termination tests pass.
+- [x] Credential canaries are absent from optimizer input.
+- [x] SkillOpt external adapters cannot access Rust storage or arbitrary repository paths.
+- [x] Skill promotion and rollback decisions are independently auditable.

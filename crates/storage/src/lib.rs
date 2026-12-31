@@ -1,5 +1,9 @@
 //! SQLite-backed durable events, atomic projections, idempotency, and verified replay.
 
+mod skills;
+
+pub use rusqlite;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
@@ -14,7 +18,8 @@ use sintera_domain::{
 };
 
 const INITIAL_MIGRATION: &str = include_str!("initial_migration.sql");
-const SUPPORTED_MIGRATION: u32 = 1;
+const SKILL_MIGRATION: &str = include_str!("skill_migration.sql");
+const SUPPORTED_MIGRATION: u32 = 2;
 
 #[derive(Debug)]
 pub enum StorageError {
@@ -214,7 +219,11 @@ impl Store {
         connection.execute_batch("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;")?;
         let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         match version {
-            0 => connection.execute_batch(INITIAL_MIGRATION)?,
+            0 => {
+                connection.execute_batch(INITIAL_MIGRATION)?;
+                connection.execute_batch(SKILL_MIGRATION)?;
+            }
+            1 => connection.execute_batch(SKILL_MIGRATION)?,
             SUPPORTED_MIGRATION => {}
             _ => {
                 return Err(DomainError::new(

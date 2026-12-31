@@ -87,6 +87,17 @@ class ValidateSddTests(unittest.TestCase):
             (checkout / "specs/001-mvp/decisions/ADR-003.md").unlink()
             self.assert_validation_error(checkout, "ADR-003.md", "missing")
 
+    def test_t040_skillopt_contracts_and_adr_are_required(self) -> None:
+        for relative in (
+            "specs/001-mvp/contracts/skill-benchmark.v1.json",
+            "specs/001-mvp/contracts/skillopt-evidence.v1.json",
+            "specs/001-mvp/decisions/ADR-004.md",
+        ):
+            with self.subTest(relative=relative), tempfile.TemporaryDirectory() as directory:
+                checkout = self.make_checkout(Path(directory))
+                (checkout / relative).unlink()
+                self.assert_validation_error(checkout, relative, "missing")
+
     def test_invalid_contract_schema_fails(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             checkout = self.make_checkout(Path(directory))

@@ -30,6 +30,8 @@ JSON_CONTRACTS = (
     "skill-manifest.v1.json",
     "skillopt-input.v1.json",
     "skillopt-output.v1.json",
+    "skill-benchmark.v1.json",
+    "skillopt-evidence.v1.json",
     "evaluator-pack.v1.json",
     "evidence-bundle.v1.json",
 )
@@ -71,6 +73,7 @@ REQUIRED_FILES = frozenset(
         ".specify/templates/overrides/tasks-template.md",
         "scripts/validate-sdd",
         "scripts/validate_sdd.py",
+        "scripts/validate_skillopt.py",
         f"{FEATURE_ROOT}/spec.md",
         f"{FEATURE_ROOT}/research.md",
         f"{FEATURE_ROOT}/data-model.md",
@@ -86,6 +89,7 @@ REQUIRED_FILES = frozenset(
         f"{FEATURE_ROOT}/decisions/ADR-001.md",
         f"{FEATURE_ROOT}/decisions/ADR-002.md",
         f"{FEATURE_ROOT}/decisions/ADR-003.md",
+        f"{FEATURE_ROOT}/decisions/ADR-004.md",
     )
 )
 REQUIRED_FILES |= {CONTRACT_ROOT / name for name in REQUIRED_CONTRACTS}

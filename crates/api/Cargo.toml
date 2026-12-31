@@ -9,3 +9,4 @@ license.workspace = true
 sintera-domain = { path = "../domain", version = "0.1.0" }
 sintera-coordinator = { path = "../coordinator", version = "0.1.0" }
 sintera-runner = { path = "../runner", version = "0.1.0" }
+sintera-skills = { path = "../skills", version = "0.1.0" }

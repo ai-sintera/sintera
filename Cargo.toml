@@ -9,6 +9,7 @@ members = [
     "crates/providers",
     "crates/runner",
     "crates/skills",
+    "crates/skillopt-adapter",
     "crates/storage",
     "crates/worktree",
 ]

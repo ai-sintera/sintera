@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "benchmark_id": "skill-fixture",
+  "skill_id": "fixture-skill",
+  "baseline_version_id": "fixture-skill-version-b71ca8cfda519831",
+  "training": {
+    "manifest_hash": "dd42ddd7102ad293801c9ec27b84e443486ce734a31f45fb129afe9048f58780",
+    "trajectory_count": 1,
+    "cases": [
+      {
+        "id": "train-checks",
+        "required_text": "Run checks",
+        "forbidden_text": ""
+      }
+    ]
+  },
+  "held_out": {
+    "manifest_hash": "efde809899afb5a019e041fe4b8cf9b17aaa7b537ea55b4eff7928e68fc1d675",
+    "minimum_cases": 2,
+    "cases": [
+      {
+        "id": "held-checks",
+        "required_text": "Run checks",
+        "forbidden_text": ""
+      },
+      {
+        "id": "held-evidence",
+        "required_text": "record exact output",
+        "forbidden_text": ""
+      }
+    ]
+  },
+  "seed": 42,
+  "evaluator": {
+    "id": "skill-text-fixture",
+    "version": "1.0.0",
+    "model": "deterministic-skill-text-v1",
+    "content_hash": "d778209b3db99f2c9ccdb38fb681200256704c7e69e7cdaee85e1aa6b97f10e9"
+  },
+  "metric": "required_text_accuracy",
+  "minimum_improvement": 0.0,
+  "content_hash": "4fae7f4fc106c94a217e5df17660184e988ce0b400b730ce9f1b563aff919159"
+}

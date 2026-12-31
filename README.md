@@ -148,10 +148,11 @@ trigger -> admit -> plan -> schedule -> execute -> verify -> record evidence
 
 ## Development
 
-The Rust workspace implements the eleven crate boundaries defined in
+The Rust workspace implements the twelve crate boundaries defined in
 [`ADR-001`](specs/001-mvp/decisions/ADR-001.md), the T020 composition amendment in
-[`ADR-002`](specs/001-mvp/decisions/ADR-002.md), and the T030 recovery/evidence decision in
-[`ADR-003`](specs/001-mvp/decisions/ADR-003.md). Install [`rustup`](https://rustup.rs/) and use the
+[`ADR-002`](specs/001-mvp/decisions/ADR-002.md), the T030 recovery/evidence decision in
+[`ADR-003`](specs/001-mvp/decisions/ADR-003.md), and the T040 registry/SkillOpt decision in
+[`ADR-004`](specs/001-mvp/decisions/ADR-004.md). Install [`rustup`](https://rustup.rs/) and use the
 committed `rust-toolchain.toml`; stable Rust 1.101.0 is both the selected toolchain and the MSRV.
 
 ```bash
@@ -166,7 +167,12 @@ atomic event/projection transactions, idempotency, and verified replay. T020 add
 worktrees, a deterministic provider and bounded process adapter, structured planner/worker/reviewer
 harnesses, durable heartbeats, redaction, and canonical trajectories. T030 adds resumable stale-lease
 recovery, bounded retry, late-result rejection, pause/resume/cancel orchestration, independent fixture
-checks/review gating, and immutable candidate-pinned evidence replay.
+checks/review gating, and immutable candidate-pinned evidence replay. T040 adds migration 2 for an
+immutable Skill Registry, registered run skill/evaluator identities, a bounded SkillOpt process adapter
+with bubblewrap mount/network isolation, independent training/held-out evaluation, and reproducible
+promotion/rollback decisions. The optimizer
+fixture is deterministic and version-pinned; no upstream SkillOpt distribution or production model
+quality claim is included.
 
 ```bash
 cargo build -p sintera-cli --locked
@@ -179,8 +185,27 @@ fixture's `.sintera/artifacts/<run-id>/` directory; it deliberately performs no 
 adds independent checks and review, writes read-only `evidence.json`, embeds the identical bundle in the
 terminal event, and returns `completed` only after full replay passes. Failed checks or review preserve
 `failed` evidence and return nonzero. Validate actual output independently with
-`scripts/validate_local_execution.py` and `scripts/validate_verification.py`. See [the
-quickstart](specs/001-mvp/quickstart.md) for complete temporary-repository fixtures.
+`scripts/validate_local_execution.py` and `scripts/validate_verification.py`.
+
+For an existing experiment in the current repository's `.sintera/sintera.db`, the decision commands are:
+
+```bash
+target/debug/sintera skill promote <experiment-id> --json
+target/debug/sintera skill rollback <skill-id> --to <version-id> --json
+```
+
+Both emit `skill-manifest.v1`; only independently improving experiments can promote. Rollback requires
+previously accepted content and preserves every decision. Run the eight-mode optimizer/evaluation oracle
+with:
+
+```bash
+cargo build -p sintera-skills --bin sintera-skillopt-experiment-fixture --locked
+uv run --frozen --group sdd python -I scripts/validate_skillopt.py \
+  --binary target/debug/sintera \
+  --fixture-binary target/debug/sintera-skillopt-experiment-fixture
+```
+
+See [the quickstart](specs/001-mvp/quickstart.md) for complete temporary-repository fixtures.
 
 ## Documentation
 
@@ -191,6 +216,6 @@ quickstart](specs/001-mvp/quickstart.md) for complete temporary-repository fixtu
 - [Pull request CI](docs/ci.md)
 - [Release CI/CD and rollback](docs/release.md)
 
-The repository contains implemented T010 domain/storage behavior, T020 local execution, and T030
-recovery plus independent verification/evidence. SkillOpt promotion and the final independent MVP
-verdict remain pending in roadmap order.
+The repository contains implemented T010 domain/storage behavior, T020 local execution, T030
+recovery plus independent verification/evidence, and T040 SkillOpt evaluation/promotion/rollback.
+The final independent MVP verdict remains pending in T900.

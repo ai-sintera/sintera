@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -27,6 +28,7 @@ pub struct BoundedCommand {
     timeout: Duration,
     stdout_limit: usize,
     stderr_limit: usize,
+    sandbox_fds: Option<Arc<crate::sandbox::FdSet>>,
 }
 
 #[derive(Debug)]
@@ -71,6 +73,7 @@ impl BoundedCommand {
             timeout: Duration::from_secs(30),
             stdout_limit: DEFAULT_STDOUT_LIMIT,
             stderr_limit: DEFAULT_STDERR_LIMIT,
+            sandbox_fds: None,
         })
     }
 
@@ -95,6 +98,27 @@ impl BoundedCommand {
         self
     }
 
+    /// Wrap this command in bubblewrap mount and network namespaces.
+    /// Unsupported sandbox runtimes fail before process launch.
+    pub fn with_filesystem_sandbox(
+        mut self,
+        staging_root: impl AsRef<Path>,
+        output_directory: &str,
+        training_files: &[(String, Vec<u8>)],
+    ) -> DomainResult<Self> {
+        let (program, arguments, fds) = crate::sandbox::wrap(
+            &self.program,
+            &self.arguments,
+            staging_root.as_ref(),
+            output_directory,
+            training_files,
+        )?;
+        self.program = program;
+        self.arguments = arguments;
+        self.sandbox_fds = Some(fds);
+        Ok(self)
+    }
+
     pub fn execute(&self) -> DomainResult<BoundedCommandOutput> {
         if self.stdin.len() > MAX_STDIN {
             return Err(DomainError::validation(
@@ -113,10 +137,10 @@ impl BoundedCommand {
         #[cfg(unix)]
         command.process_group(0);
 
-        let child = command.spawn().map_err(|_| {
+        let child = command.spawn().map_err(|error| {
             DomainError::new(
                 ErrorCode::ExecutionFailed,
-                "command process could not be spawned",
+                format!("command process could not be spawned: {error}"),
             )
         })?;
         let mut guard = ChildGuard::new(child);
@@ -184,12 +208,12 @@ impl BoundedCommand {
                 "command exceeded its monotonic deadline; its process group was terminated",
             ));
         }
-        if supervision_failed
-            || stdin_result.is_err()
-            || !stdin_result.unwrap().is_ok()
-            || stdout_result.is_err()
-            || stderr_result.is_err()
-        {
+        let stdin_failed = match stdin_result {
+            Ok(Ok(())) => false,
+            Ok(Err(error)) => error.kind() != std::io::ErrorKind::BrokenPipe,
+            Err(_) => true,
+        };
+        if supervision_failed || stdin_failed || stdout_result.is_err() || stderr_result.is_err() {
             return Err(DomainError::new(
                 ErrorCode::ExecutionFailed,
                 "command process I/O or supervision failed",
