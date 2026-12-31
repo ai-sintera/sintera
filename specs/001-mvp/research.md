@@ -16,7 +16,7 @@
 | [openapi-spec-validator 0.7.2](https://pypi.org/project/openapi-spec-validator/0.7.2/) | exact Python package release | Apache-2.0 | Validate the OpenAPI 3.1 HTTP contract independently of the JSON instance contracts. |
 | [Rust 1.101.0](https://github.com/rust-lang/rust/releases/tag/1.101.0) | stable release commit `4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25`; channel date 2026-12-24 | MIT OR Apache-2.0 | Pin the T001 toolchain and MSRV to this exact stable release; install `rustfmt` and `clippy` through `rustup`. No Rust source is copied into Sintera. |
 | [libc 0.2.192](https://crates.io/crates/libc/0.2.192) | exact crates.io release, already locked transitively by SQLite | MIT OR Apache-2.0 | Declare directly in the provider and worktree crates for Unix process-group signaling and no-follow file opens; never rely on a transitive dependency. |
-| [bubblewrap](https://github.com/containers/bubblewrap/) | system executable 0.12.0 | LGPL-2.1+ | Run SkillOpt inside mount, user, PID, IPC, UTS, and network namespaces. No bubblewrap code is vendored. The adapter process hash binds both optimizer and sandbox binaries. |
+| [bubblewrap](https://github.com/containers/bubblewrap/) | local system executable 0.12.0; Ubuntu Noble CI package 0.9.0-1build1 | LGPL-2.1+ | Run SkillOpt inside mount, user, PID, IPC, UTS, and network namespaces. No bubblewrap code is vendored. The adapter process hash binds both optimizer and sandbox binaries. CI installs the exact Noble package; its official .deb SHA-256 is `dde30d1f24da50446d647ed504ec8dc5a714f171974d054c70a589b48ba38b48`. |
 | [actions/checkout v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1) | commit `3d3c42e5aac5ba805825da76410c181273ba90b1` | MIT | Check out the pull request merge revision with persisted credentials disabled. Pin the full commit in CI. |
 | [actions/github-script v9.0.0](https://github.com/actions/github-script/releases/tag/v9.0.0) | commit `3a2844b7e9c422d3c10d287c895573f7108da1b3` | MIT | Publish the captured `cargo test` outcome and log as a GitHub check without replacing the required test command or adding a second test runner. |
 | [astral-sh/setup-uv v10.4.2](https://github.com/astral-sh/setup-uv/releases/tag/v10.4.2) | commit `36300bab3f61b84e19f32b6bd26b7897f3c7e951`; uv archive SHA-256 `0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab` | MIT | Install uv 0.13.15 with required explicit checksum verification, select Python 3.11.14, and cache locked Python downloads. The Action predates uv 0.13.15 and has no bundled checksum for it. |
@@ -243,7 +243,7 @@ versions and hashes are locked in `uv.lock`; no source from these projects is co
   statuses/current from immutable decisions.
 - **Process boundary**: Add `skillopt-adapter -> providers` for the existing bounded process-group command.
   The adapter takes an exact executable and optimizer identity, stages only canonical relative paths,
-  clears the environment, and enforces input/patch/output/timeout limits. Bubblewrap 0.12.0 provides mount,
+  clears the environment, and enforces input/patch/output/timeout limits. Bubblewrap provides mount,
   user, PID, IPC, UTS, and network namespaces: training inputs are private read-only data bindings, a
   separate output parent is writable and must be empty before launch, the optimizer and runtime libraries
   are read-only, and the staging root/registry/storage paths are not mounted. Hard-link and symlink aliases
@@ -261,8 +261,8 @@ versions and hashes are locked in `uv.lock`; no source from these projects is co
   requires exact prior accepted content and retains every decision. Semver labels and required training
   trajectory count match their published contracts.
 - **Dependencies and provenance**: No third-party crate, Action, Python package, external evaluator, or
-  upstream SkillOpt distribution is added. Bubblewrap 0.12.0 is an explicit system runtime dependency
-  under LGPL-2.1+; no bubblewrap source is vendored. The committed `sintera-skillopt-fixture` executable is
+  upstream SkillOpt distribution is added. Bubblewrap (0.12.0 locally, Ubuntu Noble 0.9.0-1build1 in CI) is
+  an explicit system runtime dependency under LGPL-2.1+; no bubblewrap source is vendored. The committed `sintera-skillopt-fixture` executable is
   test infrastructure, not a claim of upstream SkillOpt provenance or model quality. Production integrations
   must separately review and pin their optimizer source, version, license, executable hash, and model.
 - **Compatibility and rollback**: Migration 0->1->2 and 1->2 preserve all existing run/event tables. New

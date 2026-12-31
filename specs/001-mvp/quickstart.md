@@ -13,7 +13,8 @@ The final independent MVP verdict remains the T900 boundary.
 - `uv` (tested with 0.13.15)
 - Python 3.11 or newer, installable through `uv`
 - `rustup`, used to install the exact toolchain committed in `rust-toolchain.toml`
-- `bubblewrap` (`bwrap`) 0.12.0 for SkillOpt mount/network process isolation
+- `bubblewrap` (`bwrap`) for SkillOpt mount/network process isolation; tested with 0.12.0 locally and
+  Ubuntu Noble `0.9.0-1build1` in CI
 
 ## Prepare a clean checkout
 

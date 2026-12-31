@@ -687,6 +687,15 @@ orchestration, final independent verification/evidence, and benchmark evidence r
   Only generated `.t030-*`/`.t040-*` verification directories were removed to reclaim space, never source
   files. The recreated export completed the complete command set successfully.
 
+### Remote pull request checks
+
+- **PR**: [#27](https://github.com/ai-sintera/sintera/pull/27), implementation commit `c058580`.
+- **Initial run**: [52979107550](https://github.com/ai-sintera/sintera/actions/runs/52979107550). SDD contracts
+  and architecture passed; Rust failed because GitHub's Ubuntu image has no `bwrap` installed. The aggregate
+  and test-report checks correctly failed. The workflow now installs and asserts Ubuntu Noble
+  `bubblewrap=0.9.0-1build1` (official .deb SHA-256
+  `dde30d1f24da50446d647ed504ec8dc5a714f171974d054c70a589b48ba38b48`). Follow-up CI is reported below.
+
 ## Defects found and corrected during verification
 
 1. The first implementation run exposed a `TypeError` in required-file collection construction and a
@@ -766,7 +775,8 @@ orchestration, final independent verification/evidence, and benchmark evidence r
   SQLite, and evidence. T040 adds executed SkillOpt registry, isolated process, held-out promotion,
   rollback, and ordered replay evidence. Only the deterministic optimizer/evaluator fixtures are exercised;
   no upstream SkillOpt installation, production model-quality result, or external optimizer deployment is
-  claimed. Bubblewrap 0.12.0 is required for SkillOpt isolation. The final all-MVP verdict remains T900.
+  claimed. Bubblewrap is required for SkillOpt isolation (0.12.0 locally, Ubuntu Noble 0.9.0-1build1 in CI).
+  The final all-MVP verdict remains T900.
 - Static schema and architecture validation does not prove runtime behavior.
 - The T000 clean export test used the staged Git index and a new empty directory, not a second
   networked clone. The pinned Spec Kit installation itself was tested from its official remote source.
