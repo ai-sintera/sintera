@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:tool-schema:v1",
+  "title": "Sintera Native Tool Schema 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "name", "contract_version", "description", "input_schema", "output_schema", "side_effect", "approval_required", "timeout_seconds", "max_output_bytes", "content_hash"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "name": {"enum": ["list", "read", "search", "write", "patch", "git_inspect", "git_diff", "command"]},
+    "contract_version": {"const": "1.0"},
+    "description": {"type": "string", "minLength": 1, "maxLength": 4096},
+    "input_schema": {"type": "object"},
+    "output_schema": {"type": "object"},
+    "side_effect": {"enum": ["read_only_idempotent", "workspace_mutation", "external_mutation"]},
+    "approval_required": {"type": "boolean"},
+    "timeout_seconds": {"type": "integer", "minimum": 1},
+    "max_output_bytes": {"type": "integer", "minimum": 1},
+    "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "name": "read",
+    "contract_version": "1.0",
+    "description": "Read one bounded regular file inside the assigned canonical worktree.",
+    "input_schema": {"type": "object", "additionalProperties": false, "required": ["path"], "properties": {"path": {"type": "string", "minLength": 1}}},
+    "output_schema": {"type": "object", "additionalProperties": false, "required": ["content"], "properties": {"content": {"type": "string"}}},
+    "side_effect": "read_only_idempotent",
+    "approval_required": false,
+    "timeout_seconds": 10,
+    "max_output_bytes": 65536,
+    "content_hash": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera native tool registry",
+    "consumers": ["Sintera Model Gateway", "Sintera Tool Gateway", "Future MCP adapter"],
+    "compatibility": "Name plus exact contract_version identifies the schema. Unknown tools/versions/fields and invalid arguments fail before dispatch. Adding a new tool requires a reviewed registry entry.",
+    "hashRule": "content_hash is SHA-256 over RFC 8785 canonical JSON excluding content_hash, including canonical input/output schemas.",
+    "invalidExamples": [{"schema_version": "1.0", "name": "unrestricted_shell", "contract_version": "9.0"}]
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:model-request:v1",
+  "title": "Sintera Canonical Model Request 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "request_id", "run_id", "task_id", "session_id", "generation", "attempt", "round", "role", "provider_profile_hash", "model", "disclosure_grant_hash", "policy_hash", "base_revision", "candidate_revision", "input", "tools", "structured_output", "max_output_tokens", "timeout_ms", "request_hash"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "request_id": {"type": "string", "minLength": 1},
+    "run_id": {"type": "string", "minLength": 1},
+    "task_id": {"type": "string", "minLength": 1},
+    "session_id": {"type": "string", "minLength": 1},
+    "generation": {"type": "integer", "minimum": 1},
+    "attempt": {"type": "integer", "minimum": 1},
+    "round": {"type": "integer", "minimum": 1},
+    "role": {"enum": ["planner", "worker", "reviewer"]},
+    "provider_profile_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "model": {"type": "string", "minLength": 1},
+    "disclosure_grant_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "policy_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "base_revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+    "candidate_revision": {"type": ["string", "null"], "pattern": "^[a-f0-9]{40}$"},
+    "input": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["role", "content", "source"],
+        "properties": {
+          "role": {"enum": ["system", "user", "assistant", "tool"]},
+          "content": {"type": "string", "maxLength": 262144},
+          "source": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "path"],
+            "properties": {
+              "kind": {"enum": ["operator_instruction", "brief", "repository", "tool_result", "reviewer_feedback"]},
+              "path": {"type": ["string", "null"], "maxLength": 512}
+            }
+          }
+        }
+      }
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "contract_version", "input_schema"],
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+          "contract_version": {"const": "1.0"},
+          "input_schema": {"type": "object"}
+        }
+      }
+    },
+    "structured_output": {
+      "anyOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "schema"],
+          "properties": {"name": {"type": "string", "minLength": 1}, "schema": {"type": "object"}}
+        }
+      ]
+    },
+    "max_output_tokens": {"type": "integer", "minimum": 1},
+    "timeout_ms": {"type": "integer", "minimum": 1},
+    "request_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "request_id": "model-request-001",
+    "run_id": "run-001",
+    "task_id": "task-worker",
+    "session_id": "session-worker",
+    "generation": 1,
+    "attempt": 1,
+    "round": 1,
+    "role": "worker",
+    "provider_profile_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "model": "operator-pinned-exact-model-id",
+    "disclosure_grant_hash": "2222222222222222222222222222222222222222222222222222222222222222",
+    "policy_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+    "base_revision": "0123456789abcdef0123456789abcdef01234567",
+    "candidate_revision": null,
+    "input": [{"role": "user", "content": "Fix the declared test.", "source": {"kind": "brief", "path": null}}],
+    "tools": [{"name": "read", "contract_version": "1.0", "input_schema": {"type": "object", "additionalProperties": false, "required": ["path"], "properties": {"path": {"type": "string"}}}}],
+    "structured_output": null,
+    "max_output_tokens": 4096,
+    "timeout_ms": 30000,
+    "request_hash": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera Model Gateway",
+    "consumers": ["Sintera provider adapters", "Sintera model audit", "Sintera checkpoint recovery"],
+    "compatibility": "Exact 1.0 and unknown-field rejection are required. Provider adapters translate but do not add ambient content, credentials, endpoints, or capabilities.",
+    "hashRule": "request_hash is SHA-256 over RFC 8785 canonical JSON excluding request_hash. The same hash binds events, results, budgets, approvals where relevant, and checkpoints.",
+    "invalidExamples": [{"schema_version": "2.0", "request_id": "model-request-002"}]
+  }
+}

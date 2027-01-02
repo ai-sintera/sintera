@@ -1,0 +1,221 @@
+schemaVersion: 1
+contract:
+  id: cli.v2
+  version: "2.0"
+  producer: Sintera CLI
+  consumers:
+    - Repository operator
+    - Local automation
+    - Independent benchmark reviewer
+  compatibility: >-
+    CLI v2 preserves v1 command/zero semantics and adds explicit real-provider, candidate delivery, and
+    benchmark operations. JSON output follows the named versioned schema; unknown output majors fail closed.
+  hashRule: >-
+    JSON output uses its named contract's canonical SHA-256 rule. Diff/patch output is exact bytes with
+    independently verified SHA-256; human terminal text is not an immutable artifact.
+commands:
+  - name: execute
+    summary: Execute one explicit deterministic local fixture without final verification
+    usage: sintera execute --repository <path> --brief <text> --wait
+    output: run.v1
+    exitCodes:
+      '0': Execution reached verifying and canonical trajectories were persisted
+      '2': Command usage or execution admission input is invalid
+      '3': Contract, security, or execution policy rejected the run
+      '4': Execution failed without a persisted candidate and complete trajectory set
+    examples:
+      valid:
+        - sintera execute --repository /fixture/repository --brief 'Fix the fixture test' --wait
+      invalid:
+        - sintera execute --repository /fixture/repository --brief 'Fix the fixture test'
+  - name: run
+    summary: Execute a repository brief through verification with explicit provider selection
+    usage: sintera run --repository <path> --brief <text> [--provider openai --config <run-configuration.json>] [--wait]
+    output: run.v1
+    exitCodes:
+      '0': Run.completed means the current candidate passed every required verification gate only
+      '2': Command usage or run admission input is invalid
+      '3': Provider, capability, disclosure, contract, security, or execution policy rejected the run
+      '4': Execution, verification, repair, or budget failed without a verified candidate
+    examples:
+      valid:
+        - sintera run --repository /fixture/repository --brief 'Fix the fixture test' --provider openai --config /fixture/run-configuration.json --wait
+        - sintera run --repository /fixture/repository --brief 'Fix the fixture test' --wait
+      invalid:
+        - sintera run --repository /fixture/repository --brief 'Real execution' --provider openai --wait
+  - name: status
+    summary: Inspect current run projection without implying delivery acceptance
+    usage: sintera status <run-id> [--json]
+    output: run.v1
+    exitCodes:
+      '0': Current run projection returned successfully
+      '2': Run identifier or option is invalid
+      '4': Run does not exist or its projection is inconsistent
+    examples:
+      valid:
+        - sintera status run-001 --json
+      invalid:
+        - sintera status
+  - name: pause
+    summary: Stop new task claims while retaining recoverable real session state
+    usage: sintera pause <run-id> [--json]
+    output: run.v1
+    exitCodes:
+      '0': Run accepted the pause request or was already paused
+      '2': Run identifier or option is invalid
+      '4': Run state does not permit pause
+    examples:
+      valid:
+        - sintera pause run-001 --json
+      invalid:
+        - sintera pause run-001 --force-unknown
+  - name: resume
+    summary: Resume from the last valid checkpoint within original remaining budgets
+    usage: sintera resume <run-id> [--json]
+    output: run.v1
+    exitCodes:
+      '0': Run resumed or reached an equivalent current state idempotently
+      '2': Run identifier or option is invalid
+      '4': Run state, uncertain outcome, or stored checkpoint does not permit resume
+    examples:
+      valid:
+        - sintera resume run-001 --json
+      invalid:
+        - sintera resume
+  - name: cancel
+    summary: Terminate active sessions/process groups and release leases before cancellation
+    usage: sintera cancel <run-id> [--json]
+    output: run.v1
+    exitCodes:
+      '0': Run cancellation completed and no active lease remains
+      '2': Run identifier or option is invalid
+      '4': Cancellation failed or left an inconsistent terminal state
+    examples:
+      valid:
+        - sintera cancel run-001 --json
+      invalid:
+        - sintera cancel --json
+  - name: candidate.list
+    summary: Inspect immutable initial and repair candidate lineage
+    usage: sintera candidate list <run-id> --json
+    output: candidate-lineage.v1
+    exitCodes:
+      '0': Retained candidate lineage returned with exact revisions and evidence identities
+      '2': Run identifier or option is invalid
+      '4': Run or retained lineage does not exist or is inconsistent
+    examples:
+      valid:
+        - sintera candidate list run-001 --json
+      invalid:
+        - sintera candidate list run-001
+  - name: candidate.diff
+    summary: Materialize the exact retained candidate diff and emit its versioned descriptor
+    usage: sintera candidate diff <run-id> --revision <candidate-sha> --output <new-patch-path> --json
+    output: candidate-diff.v1
+    exitCodes:
+      '0': Exact candidate patch and descriptor returned and both SHA-256 values verified
+      '2': Run/revision identifier or option is invalid
+      '3': Candidate identity, output path, or artifact policy rejected the request
+      '4': Candidate or patch is not retained or its hash is inconsistent
+    examples:
+      valid:
+        - sintera candidate diff run-001 --revision abcdef0123456789abcdef0123456789abcdef01 --output /fixture/candidate.patch --json
+      invalid:
+        - sintera candidate diff run-001 --revision latest
+  - name: candidate.evidence
+    summary: Inspect candidate-pinned real checks, review, lineage, and limitations
+    usage: sintera candidate evidence <run-id> --revision <candidate-sha> --json
+    output: evidence-bundle.v2
+    exitCodes:
+      '0': Exact retained candidate evidence returned and hashes verified
+      '2': Run/revision identifier or option is invalid
+      '4': Candidate evidence is absent, mismatched, or inconsistent
+    examples:
+      valid:
+        - sintera candidate evidence run-001 --revision abcdef0123456789abcdef0123456789abcdef01 --json
+      invalid:
+        - sintera candidate evidence run-001 --revision latest --json
+  - name: candidate.accept
+    summary: Accept a verified candidate as exactly one new local branch or patch
+    usage: sintera candidate accept <run-id> --revision <candidate-sha> --evidence-hash <sha256> (--branch <new-name> | --patch <new-path>) --json
+    output: delivery-decision.v1
+    exitCodes:
+      '0': Verified candidate accepted and one local branch or patch atomically materialized; no push/merge/PR occurred
+      '2': Command usage, revision, evidence hash, or mutually exclusive destination is invalid
+      '3': Verification, policy, base/destination, or delivery safety check denied acceptance without partial output
+      '4': Delivery conflict, crash reconciliation, or materialization failed
+    examples:
+      valid:
+        - sintera candidate accept run-001 --revision abcdef0123456789abcdef0123456789abcdef01 --evidence-hash 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef --branch sintera/run-001 --json
+      invalid:
+        - sintera candidate accept run-001 --revision abcdef0123456789abcdef0123456789abcdef01 --branch main --patch /fixture/out.patch --json
+  - name: candidate.reject
+    summary: Record explicit operator rejection while preserving verification and evidence
+    usage: sintera candidate reject <run-id> --revision <candidate-sha> --reason <stable-code> --json
+    output: delivery-decision.v1
+    exitCodes:
+      '0': Rejection recorded durably; a completed run remains completed and verified
+      '2': Run/revision identifier, reason, or option is invalid
+      '3': Candidate/evidence identity or delivery policy rejected the request
+      '4': Delivery conflict or durable recording failed
+    examples:
+      valid:
+        - sintera candidate reject run-001 --revision abcdef0123456789abcdef0123456789abcdef01 --reason not_desired --json
+      invalid:
+        - sintera candidate reject run-001
+  - name: benchmark.validate
+    summary: Validate a frozen benchmark manifest offline without provider access
+    usage: sintera benchmark validate <benchmark-manifest.json> [--json]
+    output: benchmark-manifest.v1
+    exitCodes:
+      '0': Manifest, case coverage, identities, authorization shape, and budgets are schema-valid
+      '2': Manifest path or option is invalid
+      '3': Manifest, disclosure, price, policy, or budget contract is invalid
+      '4': Referenced repository/pack/profile inputs are unavailable or inconsistent
+    examples:
+      valid:
+        - sintera benchmark validate /fixture/benchmark-manifest.json --json
+      invalid:
+        - sintera benchmark validate /fixture/benchmark-manifest.json --live-now
+  - name: benchmark.run
+    summary: Execute only the exact separately authorized frozen benchmark manifest
+    usage: sintera benchmark run <benchmark-manifest.json> --authorize-live <live-authorization.json> [--json]
+    output: benchmark-result.v1
+    exitCodes:
+      '0': Every required benchmark gate passed, including full accounting and independent acceptance
+      '2': Manifest/authorization path or option is invalid
+      '3': Live authorization, disclosure, price, policy, or security prerequisite denied execution before spend
+      '4': One or more cases/gates failed, were unrun, or exhausted budget; complete result evidence remains available
+    examples:
+      valid:
+        - sintera benchmark run /fixture/benchmark-manifest.json --authorize-live /fixture/live-authorization.json --json
+      invalid:
+        - sintera benchmark run /fixture/benchmark-manifest.json --json
+  - name: skill.promote
+    summary: Apply an independent accepted experiment gate to a skill version
+    usage: sintera skill promote <experiment-id> [--json]
+    output: skill-manifest.v1
+    exitCodes:
+      '0': Candidate passed held-out gates and became current
+      '2': Experiment identifier or option is invalid
+      '3': Promotion policy or evidence validation denied the request
+      '4': Candidate was rejected or experiment state does not permit promotion
+    examples:
+      valid:
+        - sintera skill promote experiment-001 --json
+      invalid:
+        - sintera skill promote experiment-001 --skip-validation
+  - name: skill.rollback
+    summary: Restore a previously accepted immutable skill content hash
+    usage: sintera skill rollback <skill-id> --to <version-id> [--json]
+    output: skill-manifest.v1
+    exitCodes:
+      '0': Previous accepted content became current and the decision was recorded
+      '2': Skill, version, or option is invalid
+      '3': Target is not previously accepted or its content hash does not match
+      '4': Rollback could not commit atomically
+    examples:
+      valid:
+        - sintera skill rollback skill-001 --to skill-version-001 --json
+      invalid:
+        - sintera skill rollback skill-001 --to candidate-unreviewed --json

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:tool-call:v1",
+  "title": "Sintera Canonical Tool Call 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "call_id", "run_id", "task_id", "session_id", "generation", "round", "candidate_revision", "tool_name", "tool_contract_version", "arguments", "idempotency_key", "request_hash"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "call_id": {"type": "string", "minLength": 1},
+    "run_id": {"type": "string", "minLength": 1},
+    "task_id": {"type": "string", "minLength": 1},
+    "session_id": {"type": "string", "minLength": 1},
+    "generation": {"type": "integer", "minimum": 1},
+    "round": {"type": "integer", "minimum": 1},
+    "candidate_revision": {"type": ["string", "null"], "pattern": "^[a-f0-9]{40}$"},
+    "tool_name": {"enum": ["list", "read", "search", "write", "patch", "git_inspect", "git_diff", "command"]},
+    "tool_contract_version": {"const": "1.0"},
+    "arguments": {"type": "object", "maxProperties": 64},
+    "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 200},
+    "request_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "call_id": "call-001",
+    "run_id": "run-001",
+    "task_id": "task-worker",
+    "session_id": "session-worker",
+    "generation": 1,
+    "round": 1,
+    "candidate_revision": null,
+    "tool_name": "read",
+    "tool_contract_version": "1.0",
+    "arguments": {"path": "src/lib.rs"},
+    "idempotency_key": "run-001:round-1:call-001",
+    "request_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera iterative harness",
+    "consumers": ["Sintera Tool Gateway", "Sintera approval verifier", "Sintera checkpoint recovery", "Future MCP adapter"],
+    "compatibility": "Exact 1.0 and tool_contract_version are required. Arguments must also satisfy the registered tool input schema before policy evaluation; no raw command string is accepted.",
+    "hashRule": "request_hash is SHA-256 over RFC 8785 canonical JSON excluding request_hash. Policy, approval, result, checkpoint, and idempotency records bind this exact hash.",
+    "invalidExamples": [{"schema_version": "1.0", "call_id": "call-002", "tool_name": "shell", "arguments": {"command": "rm -rf /"}}]
+  }
+}

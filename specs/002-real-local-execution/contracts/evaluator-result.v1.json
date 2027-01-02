@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:evaluator-result:v1",
+  "title": "Sintera Candidate-pinned Evaluator Result 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "run_id", "candidate_revision", "pack_id", "pack_version", "pack_content_hash", "check_id", "command_identity", "status", "exit_code", "diagnostics", "output_sha256", "started_at", "finished_at", "content_hash"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "id": {"type": "string", "minLength": 1},
+    "run_id": {"type": "string", "minLength": 1},
+    "candidate_revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+    "pack_id": {"type": "string", "minLength": 1},
+    "pack_version": {"type": "string", "minLength": 1},
+    "pack_content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "check_id": {"type": "string", "minLength": 1},
+    "command_identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["executable", "executable_sha256", "arguments_hash"],
+      "properties": {
+        "executable": {"type": "string", "pattern": "^/[^\\n]+$"},
+        "executable_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "arguments_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    },
+    "status": {"enum": ["passed", "failed", "denied", "timeout", "cancelled"]},
+    "exit_code": {"type": ["integer", "null"]},
+    "diagnostics": {"type": "string", "maxLength": 65536},
+    "output_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "started_at": {"type": "string", "format": "date-time"},
+    "finished_at": {"type": "string", "format": "date-time"},
+    "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "id": "evaluation-001",
+    "run_id": "run-001",
+    "candidate_revision": "abcdef0123456789abcdef0123456789abcdef01",
+    "pack_id": "rust-real-checks",
+    "pack_version": "2.0.0",
+    "pack_content_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+    "check_id": "workspace-test",
+    "command_identity": {"executable": "/usr/bin/cargo", "executable_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "arguments_hash": "2222222222222222222222222222222222222222222222222222222222222222"},
+    "status": "passed",
+    "exit_code": 0,
+    "diagnostics": "workspace tests passed",
+    "output_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+    "started_at": "2027-01-02T00:01:00Z",
+    "finished_at": "2027-01-02T00:01:10Z",
+    "content_hash": "4444444444444444444444444444444444444444444444444444444444444444"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera independent evaluator",
+    "consumers": ["Sintera coordinator", "Sintera repair policy", "Sintera evidence replay"],
+    "compatibility": "Exact 1.0 and exact candidate/pack/check/command identity are required. Only passed is a successful required gate; denied/timeout/cancelled/failed preserve bounded redacted diagnostics.",
+    "hashRule": "content_hash is SHA-256 over canonical redacted JSON excluding content_hash. output_sha256 covers bounded raw diagnostic bytes before redaction only inside the trusted evaluator; persisted diagnostics contain no credentials.",
+    "invalidExamples": [{"schema_version": "1.0", "id": "evaluation-stale", "candidate_revision": "not-a-revision", "status": "passed"}]
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:disclosure-grant:v1",
+  "title": "Sintera External Disclosure Grant 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "operator", "provider_origin", "brief_allowed", "allowed_paths", "allowed_data_categories", "created_at", "expires_at", "content_hash"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "id": {"type": "string", "minLength": 1},
+    "operator": {"const": "local-operator"},
+    "provider_origin": {"const": "https://api.openai.com"},
+    "brief_allowed": {"type": "boolean"},
+    "allowed_paths": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1, "maxLength": 512, "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"}
+    },
+    "allowed_data_categories": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"enum": ["source", "tests", "documentation", "diffs", "tool_output", "reviewer_feedback"]}
+    },
+    "created_at": {"type": "string", "format": "date-time"},
+    "expires_at": {"type": "string", "format": "date-time"},
+    "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "id": "disclosure-run-001",
+    "operator": "local-operator",
+    "provider_origin": "https://api.openai.com",
+    "brief_allowed": true,
+    "allowed_paths": ["src/", "tests/", "README.md"],
+    "allowed_data_categories": ["source", "tests", "diffs", "tool_output"],
+    "created_at": "2027-01-02T00:00:00Z",
+    "expires_at": "2027-01-02T01:00:00Z",
+    "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Local operator authorization",
+    "consumers": ["Sintera Model Gateway", "Sintera iterative harness", "Sintera disclosure auditor"],
+    "compatibility": "Exact 1.0 is required. Grants are immutable and expiry/scope cannot be broadened by repository or model content; public artifact publication is not granted by this document.",
+    "hashRule": "content_hash is SHA-256 over RFC 8785 canonical JSON excluding content_hash. Every outbound request binds this hash.",
+    "invalidExamples": [{"schema_version": "1.0", "id": "escape", "operator": "model", "provider_origin": "https://example.com", "brief_allowed": true, "allowed_paths": ["../secrets"], "allowed_data_categories": [], "created_at": "2027-01-02T00:00:00Z", "expires_at": "2027-01-02T01:00:00Z", "content_hash": "bad"}]
+  }
+}

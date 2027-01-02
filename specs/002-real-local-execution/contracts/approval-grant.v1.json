@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:approval-grant:v1",
+  "title": "Sintera One-shot Action Approval 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "approval_id", "decision", "tool_call_id", "request_hash", "run_id", "session_id", "generation", "candidate_revision", "policy_hash", "operator", "nonce", "decided_at", "expires_at", "grant_hash"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "approval_id": {"type": "string", "minLength": 1},
+    "decision": {"enum": ["approved", "denied"]},
+    "tool_call_id": {"type": "string", "minLength": 1},
+    "request_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "run_id": {"type": "string", "minLength": 1},
+    "session_id": {"type": "string", "minLength": 1},
+    "generation": {"type": "integer", "minimum": 1},
+    "candidate_revision": {"type": ["string", "null"], "pattern": "^[a-f0-9]{40}$"},
+    "policy_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "operator": {"const": "local-operator"},
+    "nonce": {"type": "string", "minLength": 16, "maxLength": 200},
+    "decided_at": {"type": "string", "format": "date-time"},
+    "expires_at": {"type": "string", "format": "date-time"},
+    "grant_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "approval_id": "approval-001",
+    "decision": "approved",
+    "tool_call_id": "call-command-001",
+    "request_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "run_id": "run-001",
+    "session_id": "session-worker",
+    "generation": 1,
+    "candidate_revision": "abcdef0123456789abcdef0123456789abcdef01",
+    "policy_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+    "operator": "local-operator",
+    "nonce": "0123456789abcdef",
+    "decided_at": "2027-01-02T00:00:00Z",
+    "expires_at": "2027-01-02T00:05:00Z",
+    "grant_hash": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Local operator approval workflow",
+    "consumers": ["Sintera Tool Gateway", "Sintera audit log"],
+    "compatibility": "Exact 1.0 is required. Approved grants are one-shot, expiring, and bound to every identity field; denied/expired/consumed/mismatched grants cannot authorize execution.",
+    "hashRule": "grant_hash is SHA-256 over RFC 8785 canonical JSON excluding grant_hash. Consumption references both grant_hash and request_hash in an atomic tool-intent event.",
+    "invalidExamples": [{"schema_version": "1.0", "approval_id": "approval-self", "decision": "approved", "operator": "worker", "request_hash": "bad"}]
+  }
+}

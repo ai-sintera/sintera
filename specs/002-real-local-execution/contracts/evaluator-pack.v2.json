@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:evaluator-pack:v2",
+  "title": "Sintera Trusted Real Evaluator Pack 2.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "version", "project_kind", "source_hashes", "checks", "capabilities", "content_hash"],
+  "properties": {
+    "schema_version": {"const": "2.0"},
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "project_kind": {"enum": ["rust", "node"]},
+    "source_hashes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1, "maxLength": 512},
+          "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "executable", "executable_sha256", "fixed_arguments", "working_directory", "environment", "timeout_seconds", "max_output_bytes", "network"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+          "kind": {"enum": ["test", "lint", "typecheck", "build"]},
+          "executable": {"type": "string", "pattern": "^/[^\\n]+$"},
+          "executable_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+          "fixed_arguments": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1, "maxLength": 1024}},
+          "working_directory": {"type": "string", "minLength": 1, "pattern": "^(?!/)(?!.*\\.\\.).+$"},
+          "environment": {"type": "object", "additionalProperties": {"type": "string", "maxLength": 1024}},
+          "timeout_seconds": {"type": "integer", "minimum": 1},
+          "max_output_bytes": {"type": "integer", "minimum": 1},
+          "network": {"const": "deny"}
+        }
+      }
+    },
+    "capabilities": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"}},
+    "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  },
+  "examples": [
+    {
+      "schema_version": "2.0",
+      "id": "rust-real-checks",
+      "version": "2.0.0",
+      "project_kind": "rust",
+      "source_hashes": [{"path": "verification-packs/rust-real-checks.json", "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}],
+      "checks": [{"id": "workspace-test", "kind": "test", "executable": "/usr/bin/cargo", "executable_sha256": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789", "fixed_arguments": ["test", "--workspace", "--locked"], "working_directory": ".", "environment": {"CARGO_TERM_COLOR": "never"}, "timeout_seconds": 180, "max_output_bytes": 65536, "network": "deny"}],
+      "capabilities": ["linux", "rust"],
+      "content_hash": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "schema_version": "2.0",
+      "id": "node-real-checks",
+      "version": "2.0.0",
+      "project_kind": "node",
+      "source_hashes": [{"path": "verification-packs/node-real-checks.json", "sha256": "2222222222222222222222222222222222222222222222222222222222222222"}],
+      "checks": [{"id": "node-test", "kind": "test", "executable": "/usr/bin/npm", "executable_sha256": "3333333333333333333333333333333333333333333333333333333333333333", "fixed_arguments": ["test", "--"], "working_directory": ".", "environment": {"CI": "true"}, "timeout_seconds": 180, "max_output_bytes": 65536, "network": "deny"}],
+      "capabilities": ["linux", "node"],
+      "content_hash": "4444444444444444444444444444444444444444444444444444444444444444"
+    }
+  ],
+  "x-sintera": {
+    "contractVersion": "2.0",
+    "producer": "Sintera trusted evaluator pack author",
+    "consumers": ["Sintera independent evaluator", "Sintera run admission", "Sintera evidence replay"],
+    "compatibility": "Exact 2.0 is required for real packs. MVP evaluator-pack.v1 remains fixture-only. Candidate/model repository content cannot supply pack commands, environment, source hashes, or network policy.",
+    "hashRule": "content_hash is SHA-256 over RFC 8785 canonical manifest excluding content_hash plus length-delimited declared source bytes in listed order. executable_sha256 binds exact executable bytes; candidate inputs do not alter pack identity.",
+    "invalidExamples": [{"schema_version": "2.0", "id": "unsafe", "version": "2.0.0", "project_kind": "node", "source_hashes": [], "checks": [], "capabilities": [], "content_hash": "bad"}]
+  }
+}

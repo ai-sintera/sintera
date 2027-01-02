@@ -14,12 +14,78 @@ from urllib.parse import urlsplit
 import jsonschema
 import yaml
 from openapi_spec_validator import validate as validate_openapi
+from referencing import Registry, Resource
 
 
-FEATURE = "001-mvp"
-FEATURE_ROOT = PurePosixPath("specs") / FEATURE
-CONTRACT_ROOT = FEATURE_ROOT / "contracts"
-JSON_CONTRACTS = (
+OTHER_CONTRACTS = ("http.yaml", "cli.yaml")
+
+
+class FeatureLayout:
+    """Versioned artifact inventory for one independently validated feature."""
+
+    def __init__(
+        self,
+        *,
+        name: str,
+        json_contracts: tuple[str, ...],
+        required_cli_commands: frozenset[str],
+        cli_id: str,
+        cli_version: str,
+        http_create_schema: str,
+        http_valid_example: str,
+        http_invalid_example: str,
+        decision_count: int = 4,
+        extra_documents: tuple[str, ...] = (),
+    ) -> None:
+        self.name = name
+        self.json_contracts = json_contracts
+        self.required_cli_commands = required_cli_commands
+        self.cli_id = cli_id
+        self.cli_version = cli_version
+        self.http_create_schema = http_create_schema
+        self.http_valid_example = http_valid_example
+        self.http_invalid_example = http_invalid_example
+        self.decision_count = decision_count
+        self.extra_documents = extra_documents
+
+    @property
+    def root(self) -> PurePosixPath:
+        return PurePosixPath("specs") / self.name
+
+    @property
+    def contract_root(self) -> PurePosixPath:
+        return self.root / "contracts"
+
+    @property
+    def required_contracts(self) -> tuple[str, ...]:
+        return self.json_contracts + OTHER_CONTRACTS
+
+    @property
+    def required_files(self) -> frozenset[PurePosixPath]:
+        documents = (
+            "spec.md",
+            "research.md",
+            "data-model.md",
+            "architecture.yaml",
+            "plan.md",
+            "tasks.md",
+            "evidence.md",
+            "quickstart.md",
+            "contracts/README.md",
+            "checklists/requirements.md",
+            "checklists/security.md",
+            "checklists/evaluation.md",
+        ) + self.extra_documents
+        paths = {self.root / document for document in documents}
+        paths.update(
+            self.root / "decisions" / f"ADR-{number:03d}.md"
+            for number in range(1, self.decision_count + 1)
+        )
+        paths.update(self.contract_root / name for name in self.required_contracts)
+        return frozenset(paths)
+
+
+MVP_JSON_CONTRACTS = (
     "run.v1.json",
     "task.v1.json",
     "lease.v1.json",
@@ -35,20 +101,67 @@ JSON_CONTRACTS = (
     "evaluator-pack.v1.json",
     "evidence-bundle.v1.json",
 )
-OTHER_CONTRACTS = ("http.yaml", "cli.yaml")
-REQUIRED_CONTRACTS = JSON_CONTRACTS + OTHER_CONTRACTS
-REQUIRED_CLI_COMMANDS = {
-    "execute",
-    "run",
-    "status",
-    "pause",
-    "resume",
-    "cancel",
-    "skill.promote",
-    "skill.rollback",
-}
+REAL_EXECUTION_JSON_CONTRACTS = (
+    "provider-profile.v1.json",
+    "disclosure-grant.v1.json",
+    "execution-policy.v1.json",
+    "run-configuration.v1.json",
+    "model-request.v1.json",
+    "model-event.v1.json",
+    "model-result.v1.json",
+    "tool-schema.v1.json",
+    "tool-call.v1.json",
+    "tool-result.v1.json",
+    "approval-grant.v1.json",
+    "evaluator-pack.v2.json",
+    "evaluator-result.v1.json",
+    "candidate-lineage.v1.json",
+    "candidate-diff.v1.json",
+    "repair-decision.v1.json",
+    "delivery-decision.v1.json",
+    "checkpoint.v1.json",
+    "trajectory.v2.json",
+    "evidence-bundle.v2.json",
+    "benchmark-manifest.v1.json",
+    "benchmark-result.v1.json",
+    "observability-record.v1.json",
+    "real-execution-events.v1.json",
+)
+FEATURES = (
+    FeatureLayout(
+        name="001-mvp",
+        json_contracts=MVP_JSON_CONTRACTS,
+        required_cli_commands=frozenset(
+            {"execute", "run", "status", "pause", "resume", "cancel", "skill.promote", "skill.rollback"}
+        ),
+        cli_id="cli.v1",
+        cli_version="1.0",
+        http_create_schema="RunCreate",
+        http_valid_example="CreateRun",
+        http_invalid_example="InvalidCreateRun",
+    ),
+    FeatureLayout(
+        name="002-real-local-execution",
+        json_contracts=REAL_EXECUTION_JSON_CONTRACTS,
+        required_cli_commands=frozenset(
+            {
+                "execute", "run", "status", "pause", "resume", "cancel",
+                "candidate.list", "candidate.diff", "candidate.evidence",
+                "candidate.accept", "candidate.reject", "benchmark.validate",
+                "benchmark.run", "skill.promote", "skill.rollback",
+            }
+        ),
+        cli_id="cli.v2",
+        cli_version="2.0",
+        http_create_schema="RealRunCreate",
+        http_valid_example="CreateRealRun",
+        http_invalid_example="InvalidCreateRealRun",
+        decision_count=6,
+        extra_documents=("threat-model.md", "evaluation-plan.md"),
+    ),
+)
 
-REQUIRED_FILES = frozenset(
+BASE_REQUIRED_FILES = frozenset(
     PurePosixPath(path)
     for path in (
         ".gitignore",
@@ -56,6 +169,8 @@ REQUIRED_FILES = frozenset(
         "pyproject.toml",
         "uv.lock",
         "docs/sdd-bootstrap.md",
+        "docs/architecture.md",
+        "docs/roadmap.md",
         ".claude/skills/speckit-constitution/SKILL.md",
         ".claude/skills/speckit-specify/SKILL.md",
         ".claude/skills/speckit-plan/SKILL.md",
@@ -74,25 +189,14 @@ REQUIRED_FILES = frozenset(
         "scripts/validate-sdd",
         "scripts/validate_sdd.py",
         "scripts/validate_skillopt.py",
-        f"{FEATURE_ROOT}/spec.md",
-        f"{FEATURE_ROOT}/research.md",
-        f"{FEATURE_ROOT}/data-model.md",
-        f"{FEATURE_ROOT}/architecture.yaml",
-        f"{FEATURE_ROOT}/plan.md",
-        f"{FEATURE_ROOT}/tasks.md",
-        f"{FEATURE_ROOT}/evidence.md",
-        f"{FEATURE_ROOT}/quickstart.md",
-        f"{FEATURE_ROOT}/contracts/README.md",
-        f"{FEATURE_ROOT}/checklists/requirements.md",
-        f"{FEATURE_ROOT}/checklists/security.md",
-        f"{FEATURE_ROOT}/checklists/evaluation.md",
-        f"{FEATURE_ROOT}/decisions/ADR-001.md",
-        f"{FEATURE_ROOT}/decisions/ADR-002.md",
-        f"{FEATURE_ROOT}/decisions/ADR-003.md",
-        f"{FEATURE_ROOT}/decisions/ADR-004.md",
     )
 )
-REQUIRED_FILES |= {CONTRACT_ROOT / name for name in REQUIRED_CONTRACTS}
+REQUIRED_FILES = BASE_REQUIRED_FILES.union(*(feature.required_files for feature in FEATURES))
+REQUIRED_CONTRACTS = tuple(
+    str(feature.contract_root / name)
+    for feature in FEATURES
+    for name in feature.required_contracts
+)
 
 PLACEHOLDER = re.compile(
     r"\[(?:PROJECT_NAME|FEATURE NAME|CONSTITUTION_VERSION|RATIFICATION_DATE|"
@@ -275,7 +379,7 @@ def _check_constitution(root: Path, errors: list[str]) -> None:
         errors.append(f"{relative}: unresolved placeholder: {match.group(0)}")
 
 
-def _check_json_contracts(root: Path, errors: list[str]) -> None:
+def _check_json_contracts(root: Path, feature: FeatureLayout, errors: list[str]) -> None:
     required_metadata = {
         "contractVersion",
         "producer",
@@ -284,8 +388,8 @@ def _check_json_contracts(root: Path, errors: list[str]) -> None:
         "hashRule",
         "invalidExamples",
     }
-    for name in JSON_CONTRACTS:
-        relative = CONTRACT_ROOT / name
+    for name in feature.json_contracts:
+        relative = feature.contract_root / name
         schema = _load_json(root, relative, errors)
         if schema is None:
             continue
@@ -369,8 +473,8 @@ def _find_import_cycle(graph: dict[str, list[str]]) -> list[str] | None:
     return None
 
 
-def _check_architecture(root: Path, errors: list[str]) -> None:
-    relative = FEATURE_ROOT / "architecture.yaml"
+def _check_architecture(root: Path, feature: FeatureLayout, errors: list[str]) -> None:
+    relative = feature.root / "architecture.yaml"
     manifest = _load_yaml(root, relative, errors)
     schema_path = PurePosixPath(".specify/schemas/architecture-v1.json")
     schema = _load_json(root, schema_path, errors)
@@ -442,25 +546,25 @@ def _check_architecture(root: Path, errors: list[str]) -> None:
         for duplicate in duplicates:
             errors.append(f"{relative}: duplicate contract {label}: {duplicate}")
 
-    expected_paths = {str(CONTRACT_ROOT / name) for name in REQUIRED_CONTRACTS}
+    expected_paths = {str(feature.contract_root / name) for name in feature.required_contracts}
     actual_paths = set(declared_paths)
     for path in sorted(expected_paths - actual_paths):
         errors.append(f"{relative}: required contract is not declared: {path}")
     for path in sorted(actual_paths - expected_paths):
         errors.append(f"{relative}: undeclared T000 contract path: {path}")
 
-    spec_text = _read_text(root, FEATURE_ROOT / "spec.md", errors) or ""
-    tasks_text = _read_text(root, FEATURE_ROOT / "tasks.md", errors) or ""
+    spec_text = _read_text(root, feature.root / "spec.md", errors) or ""
+    tasks_text = _read_text(root, feature.root / "tasks.md", errors) or ""
     requirement_definitions = FR_DEFINITION.findall(spec_text)
     criterion_definitions = SC_DEFINITION.findall(spec_text)
     for identifier in sorted(
         {item for item in requirement_definitions if requirement_definitions.count(item) > 1}
     ):
-        errors.append(f"{FEATURE_ROOT}/spec.md: duplicate requirement definition: {identifier}")
+        errors.append(f"{feature.root}/spec.md: duplicate requirement definition: {identifier}")
     for identifier in sorted(
         {item for item in criterion_definitions if criterion_definitions.count(item) > 1}
     ):
-        errors.append(f"{FEATURE_ROOT}/spec.md: duplicate success criterion definition: {identifier}")
+        errors.append(f"{feature.root}/spec.md: duplicate success criterion definition: {identifier}")
     spec_requirements = set(requirement_definitions)
     spec_criteria = set(criterion_definitions)
     manifest_requirements = set(manifest.get("requirements", []))
@@ -476,13 +580,13 @@ def _check_architecture(root: Path, errors: list[str]) -> None:
 
     for identifier in sorted(spec_requirements | spec_criteria):
         if identifier not in tasks_text:
-            errors.append(f"{FEATURE_ROOT}/tasks.md: identifier has no task trace: {identifier}")
+            errors.append(f"{feature.root}/tasks.md: identifier has no task trace: {identifier}")
     for identifier in sorted(set(FR_ID.findall(tasks_text)) - spec_requirements):
-        errors.append(f"{FEATURE_ROOT}/tasks.md: unknown requirement reference: {identifier}")
+        errors.append(f"{feature.root}/tasks.md: unknown requirement reference: {identifier}")
     for identifier in sorted(set(SC_ID.findall(tasks_text)) - spec_criteria):
-        errors.append(f"{FEATURE_ROOT}/tasks.md: unknown success criterion reference: {identifier}")
+        errors.append(f"{feature.root}/tasks.md: unknown success criterion reference: {identifier}")
 
-    for document in (FEATURE_ROOT / "spec.md", FEATURE_ROOT / "plan.md", FEATURE_ROOT / "tasks.md"):
+    for document in (feature.root / "spec.md", feature.root / "plan.md", feature.root / "tasks.md"):
         text = _read_text(root, document, errors)
         if text:
             match = PLACEHOLDER.search(text)
@@ -490,8 +594,8 @@ def _check_architecture(root: Path, errors: list[str]) -> None:
                 errors.append(f"{document}: unresolved placeholder: {match.group(0)}")
 
 
-def _check_cli(root: Path, errors: list[str]) -> None:
-    relative = CONTRACT_ROOT / "cli.yaml"
+def _check_cli(root: Path, feature: FeatureLayout, errors: list[str]) -> None:
+    relative = feature.contract_root / "cli.yaml"
     manifest = _load_yaml(root, relative, errors)
     schema_path = PurePosixPath(".specify/schemas/cli-v1.json")
     schema = _load_json(root, schema_path, errors)
@@ -505,9 +609,16 @@ def _check_cli(root: Path, errors: list[str]) -> None:
     for error in sorted(validator.iter_errors(manifest), key=lambda item: list(item.path)):
         errors.append(f"{relative}: {_validation_message(error)}")
 
+    contract = manifest.get("contract", {})
+    if isinstance(contract, dict):
+        if contract.get("id") != feature.cli_id:
+            errors.append(f"{relative}: contract.id must be {feature.cli_id!r}")
+        if contract.get("version") != feature.cli_version:
+            errors.append(f"{relative}: contract.version must be {feature.cli_version!r}")
+
     commands = manifest.get("commands", [])
     names = [command.get("name") for command in commands if isinstance(command, dict)]
-    for name in sorted(REQUIRED_CLI_COMMANDS - set(names)):
+    for name in sorted(feature.required_cli_commands - set(names)):
         errors.append(f"{relative}: required CLI command is missing: {name}")
     duplicates = sorted({name for name in names if names.count(name) > 1})
     for name in duplicates:
@@ -517,8 +628,8 @@ def _check_cli(root: Path, errors: list[str]) -> None:
             errors.append(f"{relative}: {command.get('name')} has no zero exit-code contract")
 
 
-def _check_http(root: Path, errors: list[str]) -> None:
-    relative = CONTRACT_ROOT / "http.yaml"
+def _check_http(root: Path, feature: FeatureLayout, errors: list[str]) -> None:
+    relative = feature.contract_root / "http.yaml"
     document = _load_yaml(root, relative, errors)
     if document is None:
         return
@@ -531,23 +642,57 @@ def _check_http(root: Path, errors: list[str]) -> None:
     if not isinstance(document, dict):
         errors.append(f"{relative}: OpenAPI root must be a mapping")
         return
+    if not references_safe:
+        return
 
     try:
-        create_schema = document["components"]["schemas"]["RunCreate"]
+        create_schema = document["components"]["schemas"][feature.http_create_schema]
         examples = document["components"]["examples"]
-        valid_example = examples["CreateRun"]["value"]
-        invalid_example = examples["InvalidCreateRun"]["value"]
+        valid_example = examples[feature.http_valid_example]["value"]
+        invalid_example = examples[feature.http_invalid_example]["value"]
     except (KeyError, TypeError) as exc:
-        errors.append(f"{relative}: required RunCreate schema or example is missing: {exc}")
+        errors.append(
+            f"{relative}: required {feature.http_create_schema} schema or example is missing: {exc}"
+        )
         return
     schema_errors, validator = _schema_errors(create_schema, relative)
     errors.extend(schema_errors)
     if validator is None:
         return
-    if not validator.is_valid(valid_example):
-        errors.append(f"{relative}: valid HTTP CreateRun example failed its schema")
-    if validator.is_valid(invalid_example):
-        errors.append(f"{relative}: invalid HTTP InvalidCreateRun example was accepted")
+    resources = []
+    for name in feature.json_contracts:
+        contract_path = feature.contract_root / name
+        contents = _load_json(root, contract_path, errors)
+        if not isinstance(contents, dict):
+            continue
+        try:
+            resource = Resource.from_contents(contents)
+        except Exception as exc:
+            errors.append(f"{contract_path}: cannot create reference resource: {exc}")
+            continue
+        resources.append(((root / contract_path).as_uri(), resource))
+        contract_id = contents.get("$id")
+        if isinstance(contract_id, str):
+            resources.append((contract_id, resource))
+    validation_schema = dict(create_schema)
+    validation_schema["$id"] = (root / relative).as_uri()
+    registry = Registry().with_resources(resources)
+    validator = jsonschema.Draft202012Validator(
+        validation_schema,
+        registry=registry,
+        format_checker=jsonschema.Draft202012Validator.FORMAT_CHECKER,
+    )
+    try:
+        if not validator.is_valid(valid_example):
+            errors.append(
+                f"{relative}: valid HTTP {feature.http_valid_example} example failed its schema"
+            )
+        if validator.is_valid(invalid_example):
+            errors.append(
+                f"{relative}: invalid HTTP {feature.http_invalid_example} example was accepted"
+            )
+    except Exception as exc:
+        errors.append(f"{relative}: HTTP example reference resolution failed: {exc}")
 
 
 def validate_repository(root: Path | str) -> list[str]:
@@ -560,10 +705,11 @@ def validate_repository(root: Path | str) -> list[str]:
     _check_required_files(repository, errors)
     _check_init_and_extension_config(repository, errors)
     _check_constitution(repository, errors)
-    _check_json_contracts(repository, errors)
-    _check_architecture(repository, errors)
-    _check_cli(repository, errors)
-    _check_http(repository, errors)
+    for feature in FEATURES:
+        _check_json_contracts(repository, feature, errors)
+        _check_architecture(repository, feature, errors)
+        _check_cli(repository, feature, errors)
+        _check_http(repository, feature, errors)
     return errors
 
 
@@ -578,9 +724,13 @@ def main(argv: Iterable[str] | None = None) -> int:
         for error in errors:
             print(f"- {error}", file=sys.stderr)
         return 1
+    feature_summary = ", ".join(
+        f"{feature.name}: {len(feature.required_contracts)}" for feature in FEATURES
+    )
     print(
         "SDD validation passed: "
-        f"{len(REQUIRED_CONTRACTS)} contracts, architecture, required artifacts, and FR/SC traceability."
+        f"{len(REQUIRED_CONTRACTS)} contracts across {len(FEATURES)} features "
+        f"({feature_summary}); architecture, required artifacts, and FR/SC traceability."
     )
     return 0
 

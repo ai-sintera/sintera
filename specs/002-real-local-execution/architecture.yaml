@@ -1,0 +1,303 @@
+schemaVersion: 1
+feature: 002-real-local-execution
+runtime:
+  coordinator: crates/coordinator/
+  storage: crates/storage/
+  artifactStore: artifacts/
+  worktreeRoot: .sintera/worktrees/
+  networkDefault: deny
+modules:
+  - path: .specify/
+    status: changed
+    purpose: Versioned CLI meta schema and resolved feature configuration
+    mayImport: []
+  - path: scripts/validate_sdd.py
+    status: changed
+    purpose: Validate completed MVP and real execution artifacts without changing runtime state
+    mayImport: []
+  - path: migrations/
+    status: changed
+    purpose: Future additive candidate delivery and durable checkpoint schema migrations
+    mayImport: []
+  - path: crates/domain/
+    status: changed
+    purpose: Canonical real execution identities state transitions policies and stable errors
+    mayImport: []
+  - path: crates/storage/
+    status: changed
+    purpose: Additive durable candidate delivery checkpoint projections and verified replay
+    mayImport:
+      - crates/domain/
+  - path: crates/observability/
+    status: new
+    purpose: Passive redacted structured local logs traces and metrics without state authority
+    mayImport: []
+  - path: crates/model-gateway/
+    status: new
+    purpose: Provider neutral capabilities model streams disclosure credentials budgets and usage
+    mayImport:
+      - crates/domain/
+      - crates/observability/
+  - path: crates/providers/
+    status: unchanged
+    purpose: Existing deterministic provider and reusable bounded process execution primitives
+    mayImport:
+      - crates/domain/
+  - path: crates/openai-provider/
+    status: new
+    purpose: Isolated fixed origin OpenAI Responses HTTPS SSE and credential adapter
+    mayImport:
+      - crates/domain/
+      - crates/model-gateway/
+  - path: crates/worktree/
+    status: changed
+    purpose: Canonical link safe real coding worktrees and local delivery repository guards
+    mayImport:
+      - crates/domain/
+  - path: crates/tools/
+    status: new
+    purpose: Native tool registry policy dispatch one shot approvals bounded execution and audit
+    mayImport:
+      - crates/domain/
+      - crates/worktree/
+      - crates/providers/
+      - crates/observability/
+  - path: crates/harnesses/
+    status: changed
+    purpose: Iterative structured planner worker reviewer model and native tool rounds
+    mayImport:
+      - crates/domain/
+      - crates/providers/
+      - crates/model-gateway/
+      - crates/tools/
+  - path: crates/evaluator/
+    status: changed
+    purpose: Trusted real evaluator packs candidate checks evidence v2 and independent replay
+    mayImport:
+      - crates/domain/
+      - crates/storage/
+      - crates/providers/
+      - crates/tools/
+      - crates/observability/
+  - path: crates/skillopt-adapter/
+    status: unchanged
+    purpose: Existing bounded optimizer adapter retained without real execution state authority
+    mayImport:
+      - crates/domain/
+      - crates/providers/
+  - path: crates/skills/
+    status: unchanged
+    purpose: Existing immutable skill versions experiments evaluation and promotion decisions
+    mayImport:
+      - crates/domain/
+      - crates/storage/
+      - crates/skillopt-adapter/
+      - crates/evaluator/
+  - path: crates/coordinator/
+    status: changed
+    purpose: Authoritative run gates bounded repair recovery checkpoints and terminal semantics
+    mayImport:
+      - crates/domain/
+      - crates/storage/
+      - crates/evaluator/
+      - crates/observability/
+  - path: crates/delivery/
+    status: new
+    purpose: Candidate inspection and separate atomic local branch or patch accept reject decisions
+    mayImport:
+      - crates/domain/
+      - crates/storage/
+      - crates/worktree/
+      - crates/evaluator/
+      - crates/observability/
+  - path: crates/runner/
+    status: changed
+    purpose: Real run composition iterative execution candidate pinning trajectories and budget stops
+    mayImport:
+      - crates/domain/
+      - crates/storage/
+      - crates/worktree/
+      - crates/providers/
+      - crates/model-gateway/
+      - crates/tools/
+      - crates/harnesses/
+      - crates/skills/
+      - crates/observability/
+  - path: verification-packs/
+    status: changed
+    purpose: Trusted content pinned real Rust and Node evaluator packs outside candidate control
+    mayImport: []
+  - path: benchmarks/
+    status: changed
+    purpose: Frozen offline security fixtures and authorized owned repository dogfood manifests
+    mayImport: []
+  - path: crates/api/
+    status: changed
+    purpose: Loopback operator API and explicit concrete provider evaluator delivery composition
+    mayImport:
+      - crates/domain/
+      - crates/coordinator/
+      - crates/skills/
+      - crates/runner/
+      - crates/delivery/
+      - crates/model-gateway/
+      - crates/openai-provider/
+      - crates/tools/
+      - crates/evaluator/
+      - crates/observability/
+  - path: crates/cli/
+    status: changed
+    purpose: Operator CLI v2 using only the public application boundary
+    mayImport:
+      - crates/api/
+contracts:
+  - id: provider-profile.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/provider-profile.v1.json
+  - id: disclosure-grant.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/disclosure-grant.v1.json
+  - id: execution-policy.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/execution-policy.v1.json
+  - id: run-configuration.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/run-configuration.v1.json
+  - id: model-request.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/model-request.v1.json
+  - id: model-event.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/model-event.v1.json
+  - id: model-result.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/model-result.v1.json
+  - id: tool-schema.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/tool-schema.v1.json
+  - id: tool-call.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/tool-call.v1.json
+  - id: tool-result.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/tool-result.v1.json
+  - id: approval-grant.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/approval-grant.v1.json
+  - id: evaluator-pack.v2
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/evaluator-pack.v2.json
+  - id: evaluator-result.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/evaluator-result.v1.json
+  - id: candidate-lineage.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/candidate-lineage.v1.json
+  - id: candidate-diff.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/candidate-diff.v1.json
+  - id: repair-decision.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/repair-decision.v1.json
+  - id: delivery-decision.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/delivery-decision.v1.json
+  - id: checkpoint.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/checkpoint.v1.json
+  - id: trajectory.v2
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/trajectory.v2.json
+  - id: evidence-bundle.v2
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/evidence-bundle.v2.json
+  - id: benchmark-manifest.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/benchmark-manifest.v1.json
+  - id: benchmark-result.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/benchmark-result.v1.json
+  - id: observability-record.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/observability-record.v1.json
+  - id: real-execution-events.v1
+    kind: json-schema
+    status: new
+    path: specs/002-real-local-execution/contracts/real-execution-events.v1.json
+  - id: http.v2
+    kind: openapi-3.1
+    status: new
+    path: specs/002-real-local-execution/contracts/http.yaml
+  - id: cli.v2
+    kind: cli-manifest
+    status: new
+    path: specs/002-real-local-execution/contracts/cli.yaml
+requirements:
+  - FR-001
+  - FR-002
+  - FR-003
+  - FR-004
+  - FR-005
+  - FR-006
+  - FR-007
+  - FR-008
+  - FR-009
+  - FR-010
+  - FR-011
+  - FR-012
+  - FR-013
+  - FR-014
+  - FR-015
+  - FR-016
+  - FR-017
+  - FR-018
+  - FR-019
+  - FR-020
+  - FR-021
+  - FR-022
+  - FR-023
+  - FR-024
+  - FR-025
+  - FR-026
+  - FR-027
+  - FR-028
+  - FR-029
+  - FR-030
+  - FR-031
+  - FR-032
+successCriteria:
+  - SC-001
+  - SC-002
+  - SC-003
+  - SC-004
+  - SC-005
+  - SC-006
+  - SC-007
+  - SC-008
+  - SC-009
+  - SC-010
+  - SC-011
+  - SC-012

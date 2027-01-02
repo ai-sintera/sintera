@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:provider-profile:v1",
+  "title": "Sintera Provider Profile 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "provider", "protocol", "endpoint", "model", "capabilities", "max_context_tokens", "max_output_tokens", "price", "content_hash"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "provider": {"const": "openai"},
+    "protocol": {"const": "openai_responses_v1"},
+    "endpoint": {"const": "https://api.openai.com/v1/responses"},
+    "model": {"type": "string", "minLength": 1, "maxLength": 200},
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["streaming", "structured_output", "native_tool_calling"],
+      "properties": {
+        "streaming": {"type": "boolean"},
+        "structured_output": {"type": "boolean"},
+        "native_tool_calling": {"type": "boolean"}
+      }
+    },
+    "max_context_tokens": {"type": "integer", "minimum": 1},
+    "max_output_tokens": {"type": "integer", "minimum": 1},
+    "price": {
+      "anyOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "currency", "input_micro_usd_per_million", "output_micro_usd_per_million", "source_hash"],
+          "properties": {
+            "id": {"type": "string", "minLength": 1},
+            "currency": {"const": "USD"},
+            "input_micro_usd_per_million": {"type": "integer", "minimum": 0},
+            "output_micro_usd_per_million": {"type": "integer", "minimum": 0},
+            "source_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+          }
+        }
+      ]
+    },
+    "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "id": "openai-reviewed-coding-profile",
+    "provider": "openai",
+    "protocol": "openai_responses_v1",
+    "endpoint": "https://api.openai.com/v1/responses",
+    "model": "operator-pinned-exact-model-id",
+    "capabilities": {"streaming": true, "structured_output": true, "native_tool_calling": true},
+    "max_context_tokens": 200000,
+    "max_output_tokens": 16384,
+    "price": {
+      "id": "reviewed-price-2027-01",
+      "currency": "USD",
+      "input_micro_usd_per_million": 1000,
+      "output_micro_usd_per_million": 5000,
+      "source_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    },
+    "content_hash": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera operator configuration",
+    "consumers": ["Sintera Model Gateway", "Sintera OpenAI provider adapter", "Sintera live budget ledger"],
+    "compatibility": "Exact 1.0 and unknown-field rejection are required. The initial profile permits only the reviewed OpenAI Responses protocol and fixed endpoint; another protocol requires a new reviewed contract/profile.",
+    "hashRule": "content_hash is SHA-256 over RFC 8785 canonical JSON excluding content_hash. Price source_hash identifies exact reviewed pricing bytes.",
+    "invalidExamples": [{"schema_version": "2.0", "provider": "openai"}]
+  }
+}

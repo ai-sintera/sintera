@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:candidate-diff:v1",
+  "title": "Sintera Candidate Diff Descriptor 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "run_id", "base_revision", "candidate_revision", "patch_path", "sha256", "created_at", "content_hash"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "id": {"type": "string", "minLength": 1},
+    "run_id": {"type": "string", "minLength": 1},
+    "base_revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+    "candidate_revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+    "patch_path": {"type": "string", "minLength": 1, "maxLength": 512},
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "created_at": {"type": "string", "format": "date-time"},
+    "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "id": "candidate-diff-001",
+    "run_id": "run-001",
+    "base_revision": "0123456789abcdef0123456789abcdef01234567",
+    "candidate_revision": "abcdef0123456789abcdef0123456789abcdef01",
+    "patch_path": "candidates/abcdef0123456789abcdef0123456789abcdef01/patch.diff",
+    "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "created_at": "2027-01-02T00:01:00Z",
+    "content_hash": "2222222222222222222222222222222222222222222222222222222222222222"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera candidate inspection and delivery boundary",
+    "consumers": ["Sintera CLI", "Sintera local API", "Independent reviewer"],
+    "compatibility": "Exact 1.0 and full base/candidate identity are required. A descriptor never substitutes another revision or mutable latest alias and does not itself authorize delivery.",
+    "hashRule": "sha256 covers exact patch bytes. content_hash is SHA-256 over RFC 8785 canonical JSON excluding content_hash; evidence and delivery records bind both candidate and descriptor/artifact hashes.",
+    "invalidExamples": [{"schema_version": "1.0", "id": "candidate-diff-latest", "run_id": "run-001", "base_revision": "latest", "candidate_revision": "latest", "patch_path": "../escape", "sha256": "bad"}]
+  }
+}

@@ -188,6 +188,122 @@ class ValidateSddTests(unittest.TestCase):
             path.unlink()
             path.symlink_to(outside)
             self.assert_validation_error(checkout, "spec.md", "outside")
+    def test_real_local_execution_artifacts_are_required(self) -> None:
+        for relative in (
+            "docs/architecture.md",
+            "docs/roadmap.md",
+            "specs/002-real-local-execution/spec.md",
+            "specs/002-real-local-execution/threat-model.md",
+            "specs/002-real-local-execution/evaluation-plan.md",
+            "specs/002-real-local-execution/contracts/candidate-diff.v1.json",
+            "specs/002-real-local-execution/contracts/candidate-lineage.v1.json",
+            "specs/002-real-local-execution/decisions/ADR-006.md",
+        ):
+            with self.subTest(relative=relative), tempfile.TemporaryDirectory() as directory:
+                checkout = self.make_checkout(Path(directory))
+                (checkout / relative).unlink()
+                self.assert_validation_error(checkout, relative, "missing")
+
+    def test_real_local_execution_invalid_example_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = self.make_checkout(Path(directory))
+            path = checkout / "specs/002-real-local-execution/contracts/delivery-decision.v1.json"
+            schema = json.loads(path.read_text(encoding="utf-8"))
+            schema["x-sintera"]["invalidExamples"].append(copy.deepcopy(schema["examples"][1]))
+            path.write_text(json.dumps(schema), encoding="utf-8")
+            self.assert_validation_error(checkout, "delivery-decision.v1.json", "invalid example")
+
+    def test_real_local_execution_architecture_drift_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = self.make_checkout(Path(directory))
+            path = checkout / "specs/002-real-local-execution/architecture.yaml"
+            manifest = yaml.safe_load(path.read_text(encoding="utf-8"))
+            manifest["requirements"].remove("FR-032")
+            path.write_text(yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8")
+            self.assert_validation_error(checkout, "002-real-local-execution", "FR-032")
+
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = self.make_checkout(Path(directory))
+            path = checkout / "specs/002-real-local-execution/architecture.yaml"
+            manifest = yaml.safe_load(path.read_text(encoding="utf-8"))
+            manifest["contracts"] = [
+                contract for contract in manifest["contracts"]
+                if contract["id"] != "candidate-diff.v1"
+            ]
+            path.write_text(yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8")
+            self.assert_validation_error(checkout, "candidate-diff.v1", "not declared")
+
+    def test_real_local_execution_cli_contract_is_required(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = self.make_checkout(Path(directory))
+            path = checkout / "specs/002-real-local-execution/contracts/cli.yaml"
+            manifest = yaml.safe_load(path.read_text(encoding="utf-8"))
+            manifest["commands"] = [
+                command for command in manifest["commands"]
+                if command["name"] != "candidate.accept"
+            ]
+            path.write_text(yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8")
+            self.assert_validation_error(checkout, "cli.yaml", "candidate.accept")
+
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = self.make_checkout(Path(directory))
+            path = checkout / "specs/002-real-local-execution/contracts/cli.yaml"
+            manifest = yaml.safe_load(path.read_text(encoding="utf-8"))
+            manifest["contract"]["id"] = "cli.v1"
+            manifest["contract"]["version"] = "1.0"
+            path.write_text(yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8")
+            self.assert_validation_error(checkout, "cli.yaml", "cli.v2")
+
+    def test_real_local_execution_http_example_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = self.make_checkout(Path(directory))
+            path = checkout / "specs/002-real-local-execution/contracts/http.yaml"
+            manifest = yaml.safe_load(path.read_text(encoding="utf-8"))
+            examples = manifest["components"]["examples"]
+            examples["InvalidCreateRealRun"]["value"] = copy.deepcopy(
+                examples["CreateRealRun"]["value"]
+            )
+            path.write_text(yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8")
+            self.assert_validation_error(checkout, "http.yaml", "InvalidCreateRealRun")
+
+    def test_real_local_execution_unknown_task_requirement_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = self.make_checkout(Path(directory))
+            path = checkout / "specs/002-real-local-execution/tasks.md"
+            with path.open("a", encoding="utf-8") as stream:
+                stream.write("\nUnknown real execution reference: FR-999.\n")
+            self.assert_validation_error(checkout, "002-real-local-execution/tasks.md", "FR-999")
+    def test_real_local_execution_schema_and_import_cycle_fail(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = self.make_checkout(Path(directory))
+            path = checkout / "specs/002-real-local-execution/contracts/model-request.v1.json"
+            schema = json.loads(path.read_text(encoding="utf-8"))
+            schema["type"] = "not-a-json-schema-type"
+            path.write_text(json.dumps(schema), encoding="utf-8")
+            self.assert_validation_error(checkout, "model-request.v1.json", "schema")
+
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = self.make_checkout(Path(directory))
+            path = checkout / "specs/002-real-local-execution/architecture.yaml"
+            manifest = yaml.safe_load(path.read_text(encoding="utf-8"))
+            domain = next(
+                module for module in manifest["modules"]
+                if module["path"] == "crates/domain/"
+            )
+            domain["mayImport"].append("crates/model-gateway/")
+            path.write_text(yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8")
+            self.assert_validation_error(checkout, "002-real-local-execution", "cycle")
+
+    def test_real_local_execution_valid_http_example_is_checked(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = self.make_checkout(Path(directory))
+            path = checkout / "specs/002-real-local-execution/contracts/http.yaml"
+            manifest = yaml.safe_load(path.read_text(encoding="utf-8"))
+            manifest["components"]["examples"]["CreateRealRun"]["value"] = {}
+            path.write_text(yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8")
+            self.assert_validation_error(
+                checkout, "http.yaml", "valid HTTP CreateRealRun", "failed"
+            )
 
 
 if __name__ == "__main__":

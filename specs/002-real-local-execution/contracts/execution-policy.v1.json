@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:execution-policy:v1",
+  "title": "Sintera Real Execution Policy 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "version", "filesystem", "commands", "network", "approvals", "limits", "retention", "content_hash"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "filesystem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["read_roots", "write_roots", "denied_names"],
+      "properties": {
+        "read_roots": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "pattern": "^(?!/)(?!.*\\.\\.).+$"}},
+        "write_roots": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1, "pattern": "^(?!/)(?!.*\\.\\.).+$"}},
+        "denied_names": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+      }
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "executable", "executable_sha256", "fixed_arguments", "argument_schema", "environment", "timeout_seconds", "max_output_bytes"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+          "executable": {"type": "string", "pattern": "^/[^\\n]+$"},
+          "executable_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+          "fixed_arguments": {"type": "array", "items": {"type": "string", "maxLength": 1024}},
+          "argument_schema": {"type": "object"},
+          "environment": {"type": "object", "additionalProperties": {"type": "string", "maxLength": 1024}},
+          "timeout_seconds": {"type": "integer", "minimum": 1},
+          "max_output_bytes": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["default", "provider_origins", "allow_tools", "allow_evaluators"],
+      "properties": {
+        "default": {"const": "deny"},
+        "provider_origins": {"type": "array", "minItems": 1, "maxItems": 1, "items": {"const": "https://api.openai.com"}},
+        "allow_tools": {"const": false},
+        "allow_evaluators": {"const": false}
+      }
+    },
+    "approvals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required_for", "max_lifetime_seconds"],
+      "properties": {
+        "required_for": {"type": "array", "uniqueItems": true, "items": {"enum": ["write", "patch", "command"]}},
+        "max_lifetime_seconds": {"type": "integer", "minimum": 1}
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_file_bytes", "max_tool_output_bytes", "max_tool_calls", "max_command_seconds"],
+      "properties": {
+        "max_file_bytes": {"type": "integer", "minimum": 1},
+        "max_tool_output_bytes": {"type": "integer", "minimum": 1},
+        "max_tool_calls": {"type": "integer", "minimum": 1},
+        "max_command_seconds": {"type": "integer", "minimum": 1}
+      }
+    },
+    "retention": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["preserve_candidates", "preserve_evidence", "disposable_worktree"],
+      "properties": {
+        "preserve_candidates": {"const": true},
+        "preserve_evidence": {"const": true},
+        "disposable_worktree": {"type": "boolean"}
+      }
+    },
+    "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "id": "local-real-execution",
+    "version": "1.0.0",
+    "filesystem": {"read_roots": ["."], "write_roots": ["src/", "tests/"], "denied_names": [".git", ".env", "credentials.json"]},
+    "commands": [{
+      "id": "cargo-test",
+      "executable": "/usr/bin/cargo",
+      "executable_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "fixed_arguments": ["test", "--workspace", "--locked"],
+      "argument_schema": {"type": "object", "additionalProperties": false},
+      "environment": {"CARGO_TERM_COLOR": "never"},
+      "timeout_seconds": 120,
+      "max_output_bytes": 65536
+    }],
+    "network": {"default": "deny", "provider_origins": ["https://api.openai.com"], "allow_tools": false, "allow_evaluators": false},
+    "approvals": {"required_for": ["command"], "max_lifetime_seconds": 300},
+    "limits": {"max_file_bytes": 1048576, "max_tool_output_bytes": 65536, "max_tool_calls": 64, "max_command_seconds": 120},
+    "retention": {"preserve_candidates": true, "preserve_evidence": true, "disposable_worktree": true},
+    "content_hash": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera operator policy configuration",
+    "consumers": ["Sintera Tool Gateway", "Sintera evaluator", "Sintera Model Gateway", "Sintera delivery"],
+    "compatibility": "Exact 1.0 and immutable content hashes are required. Command/argument/environment/network changes create a new policy hash; model and repository content cannot modify policy.",
+    "hashRule": "content_hash is SHA-256 over RFC 8785 canonical JSON excluding content_hash. executable_sha256 covers exact executable bytes; argument_schema is canonical JSON Schema data.",
+    "invalidExamples": [{"schema_version": "1.0", "id": "unsafe", "version": "1.0.0", "network": {"default": "allow"}}]
+  }
+}
