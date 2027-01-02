@@ -39,8 +39,8 @@ modules:
       - crates/domain/
       - crates/observability/
   - path: crates/providers/
-    status: unchanged
-    purpose: Existing deterministic provider and reusable bounded process execution primitives
+    status: changed
+    purpose: Existing deterministic provider plus reusable bounded cancellable process network and worktree sandbox primitives
     mayImport:
       - crates/domain/
   - path: crates/openai-provider/

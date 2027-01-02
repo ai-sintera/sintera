@@ -81,6 +81,27 @@ The existing
 an explicit issue-#30 boundary before any provider call; the iterative real run is not implemented by
 #12 and never falls back to the deterministic fixture.
 
+## Issue #13: offline native tools, policy, process, and approval fixtures
+
+Inspect and validate the eight versioned native function definitions without MCP or provider configuration:
+
+```bash
+cargo test -p sintera-api --test native_tools --locked
+cargo test -p sintera-tools --all-targets --locked
+```
+
+The integration fixtures exercise list/read/search/write/patch, fixed Git status/diff, fixed-argv
+commands, prior policy and hash-chain audit, exact one-shot approvals, invalid/oversized input,
+traversal/link/hard-link/root races, output floods, network and outside-filesystem denial, timeout,
+cancellation, and descendant cleanup. They use temporary local repositories and test executables;
+they require no provider credential, MCP server, external network, or live spend.
+
+Command v1 deliberately supports only operator-configured executable/fixed arguments and an empty
+model-supplied `arguments` object. Dynamic JSON-to-argv mapping is denied until separately reviewed.
+`MemoryAudit` is an offline fixture sink; real iterative composition must provide the control-plane
+append-only event sink in #30. Durable crash/restart checkpoints and the assembled ATK verdict remain
+#14/#34 rather than being inferred from these scoped tests.
+
 ## Future live dogfooding (#35)
 
 First run the complete applicable offline adversarial matrix. Then freeze one manifest per evaluation

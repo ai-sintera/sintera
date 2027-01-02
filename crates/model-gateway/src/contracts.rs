@@ -1,4 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
+
+pub use sintera_domain::{
+    ApprovalPolicy, CommandPolicy, ExecutionPolicy, FilesystemPolicy, NetworkDefault,
+    NetworkPolicy, ResourceLimits, RetentionPolicy,
+};
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
@@ -234,14 +239,6 @@ pub struct Budget {
 pub struct RepairBudget {
     pub max_attempts: u64,
     pub max_no_progress: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RetentionPolicy {
-    pub preserve_candidates: bool,
-    pub preserve_evidence: bool,
-    pub disposable_worktree: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -485,161 +482,6 @@ pub fn validate_relative_path(path: &str) -> GatewayResult<()> {
         ));
     }
     Ok(())
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct FilesystemPolicy {
-    pub read_roots: Vec<String>,
-    pub write_roots: Vec<String>,
-    pub denied_names: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct CommandPolicy {
-    pub id: String,
-    pub executable: String,
-    pub executable_sha256: String,
-    pub fixed_arguments: Vec<String>,
-    pub argument_schema: Value,
-    pub environment: BTreeMap<String, String>,
-    pub timeout_seconds: u64,
-    pub max_output_bytes: u64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum NetworkDefault {
-    Deny,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct NetworkPolicy {
-    pub default: NetworkDefault,
-    pub provider_origins: Vec<String>,
-    pub allow_tools: bool,
-    pub allow_evaluators: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ApprovalPolicy {
-    pub required_for: Vec<String>,
-    pub max_lifetime_seconds: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ResourceLimits {
-    pub max_file_bytes: u64,
-    pub max_tool_output_bytes: u64,
-    pub max_tool_calls: u64,
-    pub max_command_seconds: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ExecutionPolicy {
-    pub schema_version: String,
-    pub id: String,
-    pub version: String,
-    pub filesystem: FilesystemPolicy,
-    pub commands: Vec<CommandPolicy>,
-    pub network: NetworkPolicy,
-    pub approvals: ApprovalPolicy,
-    pub limits: ResourceLimits,
-    pub retention: RetentionPolicy,
-    pub content_hash: String,
-}
-
-impl ExecutionPolicy {
-    pub fn seal(mut self) -> GatewayResult<Self> {
-        self.content_hash = canonical_hash(&self, "content_hash")?;
-        self.validate()?;
-        Ok(self)
-    }
-
-    pub fn from_json(input: &str) -> GatewayResult<Self> {
-        let policy: Self = parse_contract(
-            input,
-            &[
-                "schema_version",
-                "id",
-                "version",
-                "filesystem",
-                "commands",
-                "network",
-                "approvals",
-                "limits",
-                "retention",
-                "content_hash",
-            ],
-            "execution-policy.v1",
-        )?;
-        policy.validate()?;
-        Ok(policy)
-    }
-
-    pub fn validate(&self) -> GatewayResult<()> {
-        if self.schema_version != CONTRACT_VERSION {
-            return Err(ModelError::new(
-                ErrorCode::ContractVersionUnsupported,
-                "execution policy requires exact schema version 1.0",
-            ));
-        }
-        nonempty(&self.id, "ExecutionPolicy.id")?;
-        nonempty(&self.version, "ExecutionPolicy.version")?;
-        if self.filesystem.read_roots.is_empty()
-            || self.filesystem.denied_names.is_empty()
-            || self.approvals.max_lifetime_seconds == 0
-            || self.limits.max_file_bytes == 0
-            || self.limits.max_tool_output_bytes == 0
-            || self.limits.max_tool_calls == 0
-            || self.limits.max_command_seconds == 0
-        {
-            return Err(ModelError::validation(
-                "execution policy limits are incomplete",
-            ));
-        }
-        if self.network.provider_origins != [OPENAI_ORIGIN.to_owned()]
-            || self.network.allow_tools
-            || self.network.allow_evaluators
-        {
-            return Err(ModelError::new(
-                ErrorCode::NetworkDenied,
-                "network policy must deny tools/evaluators and permit only the fixed OpenAI origin",
-            ));
-        }
-        for origin in &self.network.provider_origins {
-            if origin != OPENAI_ORIGIN {
-                return Err(ModelError::new(
-                    ErrorCode::NetworkDenied,
-                    "provider origin is not pinned",
-                ));
-            }
-        }
-        for command in &self.commands {
-            nonempty(&command.id, "CommandPolicy.id")?;
-            if !command.executable.starts_with('/') || command.executable.contains('\n') {
-                return Err(ModelError::validation(
-                    "command executable must be an absolute path",
-                ));
-            }
-            lowercase_hex(
-                &command.executable_sha256,
-                64,
-                "CommandPolicy.executable_sha256",
-            )?;
-            if command.timeout_seconds == 0 || command.max_output_bytes == 0 {
-                return Err(ModelError::validation(
-                    "command timeout/output bounds must be positive",
-                ));
-            }
-        }
-        verify_hash(self, &self.content_hash, "content_hash")
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

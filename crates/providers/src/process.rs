@@ -3,6 +3,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -18,6 +19,31 @@ const DEFAULT_STDOUT_LIMIT: usize = 1024 * 1024;
 const DEFAULT_STDERR_LIMIT: usize = 64 * 1024;
 const MAX_STDIN: usize = 1024 * 1024;
 
+#[derive(Debug, Clone, Default)]
+pub struct CancellationToken {
+    cancelled: Arc<AtomicBool>,
+}
+
+impl CancellationToken {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::SeqCst)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProcessTermination {
+    Exited,
+    OutputLimitExceeded,
+}
+
 /// Trusted, fixed-command process boundary shared by providers and evaluator packs.
 #[derive(Debug, Clone)]
 pub struct BoundedCommand {
@@ -30,6 +56,7 @@ pub struct BoundedCommand {
     stdout_limit: usize,
     stderr_limit: usize,
     sandbox: Option<Arc<Sandbox>>,
+    network_denied: bool,
 }
 
 #[derive(Debug)]
@@ -37,6 +64,7 @@ pub struct BoundedCommandOutput {
     pub status: ExitStatus,
     pub stdout: Vec<u8>,
     pub stderr: Vec<u8>,
+    pub termination: ProcessTermination,
 }
 
 impl BoundedCommand {
@@ -75,6 +103,7 @@ impl BoundedCommand {
             stdout_limit: DEFAULT_STDOUT_LIMIT,
             stderr_limit: DEFAULT_STDERR_LIMIT,
             sandbox: None,
+            network_denied: false,
         })
     }
 
@@ -99,6 +128,42 @@ impl BoundedCommand {
         self
     }
 
+    /// Deny every socket creation in the child. Unsupported platforms fail before launch.
+    pub fn with_network_denied(mut self) -> Self {
+        self.network_denied = true;
+        self
+    }
+
+    /// Confine a fixed command to its assigned worktree and explicitly writable roots.
+    /// Git metadata paths, when supplied by the guarded worktree, are read-only.
+    pub fn with_worktree_sandbox(
+        mut self,
+        worktree: &Path,
+        write_roots: &[PathBuf],
+        metadata_paths: &[PathBuf],
+    ) -> DomainResult<Self> {
+        self.sandbox = Some(Sandbox::for_worktree(
+            &self.program,
+            worktree,
+            write_roots,
+            metadata_paths,
+        )?);
+        self.network_denied = true;
+        Ok(self)
+    }
+
+    /// Use the stricter command view: the Git control file is not readable and only enumerated
+    /// worktree entries receive read/write rules. The caller pre-scans denied names and links.
+    pub fn with_command_sandbox(
+        mut self,
+        worktree: &Path,
+        write_roots: &[PathBuf],
+    ) -> DomainResult<Self> {
+        self.sandbox = Some(Sandbox::for_command(&self.program, worktree, write_roots)?);
+        self.network_denied = true;
+        Ok(self)
+    }
+
     /// Apply Landlock filesystem rules and seccomp network denial in the child process.
     /// Unsupported kernels fail before process launch.
     pub fn with_filesystem_sandbox(
@@ -117,6 +182,25 @@ impl BoundedCommand {
     }
 
     pub fn execute(&self) -> DomainResult<BoundedCommandOutput> {
+        let output = self.execute_cancellable(None)?;
+        if output.termination == ProcessTermination::OutputLimitExceeded {
+            return Err(DomainError::validation(
+                "command exceeded its bounded stdout or stderr limit",
+            ));
+        }
+        Ok(output)
+    }
+
+    pub fn execute_cancellable(
+        &self,
+        cancellation: Option<&CancellationToken>,
+    ) -> DomainResult<BoundedCommandOutput> {
+        if cancellation.is_some_and(CancellationToken::is_cancelled) {
+            return Err(DomainError::new(
+                ErrorCode::Cancelled,
+                "command was cancelled before process launch",
+            ));
+        }
         if self.stdin.len() > MAX_STDIN {
             return Err(DomainError::validation(
                 "command stdin exceeds its 1 MiB limit",
@@ -134,10 +218,28 @@ impl BoundedCommand {
         #[cfg(unix)]
         command.process_group(0);
         #[cfg(target_os = "linux")]
-        if let Some(sandbox) = &self.sandbox {
-            let sandbox = Arc::clone(sandbox);
+        if self.sandbox.is_some() || self.network_denied {
+            let sandbox = self.sandbox.clone();
+            let network_denied = self.network_denied;
             // SAFETY: the closure performs only descriptor/syscall operations in the forked child.
-            unsafe { command.pre_exec(move || sandbox.apply()) };
+            unsafe {
+                command.pre_exec(move || {
+                    if let Some(sandbox) = &sandbox {
+                        sandbox.apply()
+                    } else if network_denied {
+                        crate::sandbox::deny_network()
+                    } else {
+                        Ok(())
+                    }
+                })
+            };
+        }
+        #[cfg(not(target_os = "linux"))]
+        if self.network_denied {
+            return Err(DomainError::new(
+                ErrorCode::PolicyDenied,
+                "network-denied commands are supported only by the reviewed Linux sandbox",
+            ));
         }
 
         let child = command.spawn().map_err(|error| {
@@ -158,15 +260,21 @@ impl BoundedCommand {
         })?;
         let input = self.stdin.clone();
         let stdin_handle = thread::spawn(move || stdin.write_all(&input));
+        let output_exceeded = Arc::new(AtomicBool::new(false));
         let stdout_limit = self.stdout_limit;
-        let stdout_handle = thread::spawn(move || read_bounded(&mut stdout, stdout_limit));
+        let stdout_flag = Arc::clone(&output_exceeded);
+        let stdout_handle =
+            thread::spawn(move || read_bounded(&mut stdout, stdout_limit, &stdout_flag));
         let stderr_limit = self.stderr_limit;
-        let stderr_handle = thread::spawn(move || read_bounded(&mut stderr, stderr_limit));
+        let stderr_flag = Arc::clone(&output_exceeded);
+        let stderr_handle =
+            thread::spawn(move || read_bounded(&mut stderr, stderr_limit, &stderr_flag));
 
         let deadline = Instant::now()
             .checked_add(self.timeout)
             .unwrap_or_else(Instant::now);
         let mut timed_out = false;
+        let mut cancelled = false;
         let mut status: Option<ExitStatus> = None;
         let mut supervision_failed = false;
         loop {
@@ -186,6 +294,15 @@ impl BoundedCommand {
                 }
             }
             let now = Instant::now();
+            if cancellation.is_some_and(CancellationToken::is_cancelled) {
+                cancelled = true;
+                guard.terminate();
+                break;
+            }
+            if output_exceeded.load(Ordering::SeqCst) {
+                guard.terminate();
+                break;
+            }
             if now >= deadline {
                 timed_out = true;
                 guard.terminate();
@@ -211,6 +328,12 @@ impl BoundedCommand {
                 "command exceeded its monotonic deadline; its process group was terminated",
             ));
         }
+        if cancelled {
+            return Err(DomainError::new(
+                ErrorCode::Cancelled,
+                "command was cancelled; its complete process group was terminated",
+            ));
+        }
         let stdin_failed = match stdin_result {
             Ok(Ok(())) => false,
             Ok(Err(error)) => error.kind() != std::io::ErrorKind::BrokenPipe,
@@ -228,15 +351,21 @@ impl BoundedCommand {
         let stderr = stderr_result.unwrap().map_err(|_| {
             DomainError::new(ErrorCode::ExecutionFailed, "command stderr reader failed")
         })?;
-        if stdout.exceeded || stderr.exceeded {
-            return Err(DomainError::validation(
-                "command exceeded its bounded stdout or stderr limit",
+        if (stdout.exceeded || stderr.exceeded) && !output_exceeded.load(Ordering::SeqCst) {
+            return Err(DomainError::new(
+                ErrorCode::ExecutionFailed,
+                "command output supervision did not agree with its readers",
             ));
         }
         Ok(BoundedCommandOutput {
             status: status.expect("supervised command returned a status"),
             stdout: stdout.bytes,
             stderr: stderr.bytes,
+            termination: if stdout.exceeded || stderr.exceeded {
+                ProcessTermination::OutputLimitExceeded
+            } else {
+                ProcessTermination::Exited
+            },
         })
     }
 }
@@ -411,7 +540,11 @@ struct BoundedOutput {
     exceeded: bool,
 }
 
-fn read_bounded(reader: &mut impl Read, limit: usize) -> std::io::Result<BoundedOutput> {
+fn read_bounded(
+    reader: &mut impl Read,
+    limit: usize,
+    exceeded_flag: &AtomicBool,
+) -> std::io::Result<BoundedOutput> {
     let mut bytes = Vec::with_capacity(limit.min(8192));
     let mut buffer = [0_u8; 8192];
     let mut total = 0_usize;
@@ -424,6 +557,7 @@ fn read_bounded(reader: &mut impl Read, limit: usize) -> std::io::Result<Bounded
         total = total.saturating_add(read);
         if total > limit {
             exceeded = true;
+            exceeded_flag.store(true, Ordering::SeqCst);
         }
         let remaining = limit.saturating_sub(bytes.len());
         bytes.extend_from_slice(&buffer[..read.min(remaining)]);

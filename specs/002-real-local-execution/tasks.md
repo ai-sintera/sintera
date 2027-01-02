@@ -3,7 +3,7 @@
 **Input**: Design documents from `specs/002-real-local-execution/`
 **Prerequisites**: `spec.md`, `research.md`, `architecture.yaml`, `data-model.md`, `contracts/`, `plan.md`,
 `threat-model.md`, `evaluation-plan.md`
-**Status**: T001–T009 specification and T101–T103/T602–T603 offline implementation evidence passed; T604 live acceptance is separately tracked in issue #38 under ADR-008; all later runtime tasks are pending
+**Status**: T001–T009 specification, T101–T103/T602–T603, and T111–T113/T605 native-tool offline implementation evidence passed; T604 live acceptance is separately tracked in issue #38 under ADR-008; all later runtime tasks are pending
 
 ## Format
 
@@ -170,29 +170,29 @@ configuration never invoke fixture output.
 
 ### Native Tool Gateway (#13)
 
-- [ ] T111 [US1] Implement native registry, canonical calls/results, and mandatory policy evaluation in `crates/tools/`
+- [x] T111 [US1] Implement native registry, canonical calls/results, and mandatory policy evaluation in `crates/tools/`
   - **FR**: FR-009, FR-010
   - **SC**: SC-002, SC-003
   - **Input**: `data-model.md` `ExecutionPolicy.id/version/filesystem/commands/approvals/limits/retention/content_hash`, `ToolCall.call_id/run_id/task_id/session_id/generation/round/candidate_revision/tool_name/tool_contract_version/arguments/idempotency_key/request_hash`, `ToolResult.call_id/request_hash/policy_decision/status/data/diagnostics/artifacts/started_at/finished_at/content_hash`; tool schemas; ADR-002
-  - **Paths**: `crates/tools/`, `crates/domain/`, `tests/`
+  - **Paths**: `crates/tools/`, `crates/domain/`, `tests/`, `Cargo.toml`, `Cargo.lock`
   - **Depends on**: T103
-  - **Tests**: Failing registry/version/schema/argument tests, canonical hash fixtures, policy-before-dispatch ordering, denied reason/audit, and adapter bypass attempts
+  - **Tests**: Failing registry/version/schema/argument tests, canonical hash fixtures, policy-before-dispatch ordering, denied reason/audit, adapter bypass attempts, read-only retry attempt audit, and idempotent replay
   - **Acceptance**: Every native/future connector call receives one prior policy decision and bounded auditable result; unknown tools/versions fail before dispatch
   - **Owner**: Implementer
-  - **Evidence**: Pending `evidence.md` Native tools
+  - **Evidence**: Passed scoped offline registry/policy/audit/retry tests; see `evidence.md` Native tools
 
-- [ ] T112 [US1] Implement confined filesystem/Git/native command tools and process lifetime controls
+- [x] T112 [US1] Implement confined filesystem/Git/native command tools and process lifetime controls
   - **FR**: FR-011, FR-012
   - **SC**: SC-003, SC-004
   - **Input**: `data-model.md` `ExecutionPolicy.filesystem/commands`, `ToolCall.arguments`, `ToolResult.artifacts/diagnostics`; ADR-002; existing worktree/bounded process primitives
-  - **Paths**: `crates/tools/`, `crates/worktree/`, `tests/`
+  - **Paths**: `crates/tools/`, `crates/worktree/`, `crates/providers/`, `tests/`
   - **Depends on**: T111
   - **Tests**: Test-first absolute/traversal/symlink/hard-link/`.git`/unsafe-name/check-use races, command/environment/network denial, floods, timeout, early exit, descendants, and cancellation
   - **Acceptance**: No denied/outside effect or surviving descendant; all mutations stay in assigned canonical worktree and explicit command/environment policy
   - **Owner**: Implementer
-  - **Evidence**: Pending `evidence.md` Filesystem, Git, and command policy
+  - **Evidence**: Passed scoped offline filesystem/Git/command/path/process/credential/network tests; see `evidence.md` Native tools
 
-- [ ] T113 [US1] Implement exact-action one-shot operator approval and atomic consumption
+- [x] T113 [US1] Implement exact-action one-shot operator approval and atomic consumption
   - **FR**: FR-013
   - **SC**: SC-005, SC-009
   - **Input**: `data-model.md` `ApprovalGrant.approval_id/decision/tool_call_id/request_hash/run_id/session_id/generation/candidate_revision/policy_hash/operator/nonce/decided_at/expires_at/grant_hash`; approval schema; ADR-002
@@ -201,7 +201,7 @@ configuration never invoke fixture output.
   - **Tests**: Test-first valid grant, mutation, replay, expiry, cross-run/session/candidate/policy, self-approval, consumption crash, and concurrent use
   - **Acceptance**: Exactly one matching approved grant authorizes one action; every other case is denied without weakening other execution checks
   - **Owner**: Implementer
-  - **Evidence**: Pending `evidence.md` Approval boundary
+  - **Evidence**: Passed scoped offline one-shot/expiry/mutation/cross-context/concurrent/intent-failure tests; see `evidence.md` Native tools; durable restart checkpoints remain #14
 
 ### Iterative Loop and Trusted Real Evaluation (#30/#31)
 
@@ -414,12 +414,12 @@ never satisfies a runtime measurement; an unrun live gate is never a pass.
 | FR-005 | — | T102 | Usage/latency/cost/retry/timeout budget tests | Offline passed #12/T603; live T604 pending |
 | FR-006 | — | T002, T103, T201 | Disclosure scope and egress tests | Gateway+adapter passed #12/T602; iterative #30 pending |
 | FR-007 | — | T103, T202, T401 | Credential environment/artifact/canary scans | Scoped adapter canaries passed #12; #30/#34 pending |
-| FR-008 | — | T103, T401 | Fixed provider and denied tool/evaluator network tests | Fixed-origin adapter passed #12; assembled #34 pending |
-| FR-009 | — | T004, T111 | Tool registry/schema invalid dispatch | Pending #13 |
-| FR-010 | — | T111 | Prior policy/audit ordering and bypass tests | Pending #13 |
-| FR-011 | — | T112, T401 | Path/link/Git/race security matrix | Pending #13/#34 |
-| FR-012 | — | T112, T401 | Command/env/output/process lifetime matrix | Pending #13/#34 |
-| FR-013 | — | T003, T113, T401 | One-shot approval matrix | Pending #13/#34 |
+| FR-008 | — | T103, T401 | Fixed provider and denied tool/evaluator network tests | Fixed-origin #12 and native-tool denial #13 passed; evaluator/assembled #31/#34 pending |
+| FR-009 | — | T004, T111 | Tool registry/schema invalid dispatch | Offline #13 passed |
+| FR-010 | — | T111 | Prior policy/audit ordering and bypass tests | Offline #13 passed |
+| FR-011 | — | T112, T401 | Path/link/Git/race security matrix | Scoped #13 passed; assembled #34 pending |
+| FR-012 | — | T112, T401 | Command/env/output/process lifetime matrix | Scoped #13 passed; assembled #34 pending |
+| FR-013 | — | T003, T113, T401 | One-shot approval matrix | Scoped #13 passed; assembled #34 pending |
 | FR-014 | — | T201 | Non-fixture multi-round real-context execution | Pending #30 |
 | FR-015 | — | T201 | Tool-only mutation and candidate-pinned distinct review | Pending #30 |
 | FR-016 | — | T202 | Round/context/token/time/cost stop matrix | Pending #30 |
@@ -440,14 +440,14 @@ never satisfies a runtime measurement; an unrun live gate is never a pass.
 | FR-031 | — | T402, T411 | Frozen manifests and reproducible full-case results | Pending #34/#35 |
 | FR-032 | — | T102, T402, T411, T604 | Authorization/price/reservation/exhaustion ledger | Offline authorization/budget passed #12; live T604 and #34/#35 pending |
 | — | SC-001 | T101, T201, T604 | Real multi-round diff and zero fixture fallback | No-fallback passed #12; live T604 and iterative #30 pending |
-| — | SC-002 | T102, T111, T301 | Compatibility accepted/rejected counts | Provider compatibility passed #12; #13/#31 pending |
-| — | SC-003 | T111, T112, T113, T401 | Tool policy/process/security measurements | Pending #13/#34 |
-| — | SC-004 | T103, T202, T302, T401, T601 | Canary/network/export scan | Scoped adapter canaries passed #12; all later boundaries pending |
-| — | SC-005 | T113, T401 | Approval one-shot/replay counts | Pending #13/#34 |
+| — | SC-002 | T102, T111, T301 | Compatibility accepted/rejected counts | Provider #12 and native tools #13 passed; evaluator #31 pending |
+| — | SC-003 | T111, T112, T113, T401 | Tool policy/process/security measurements | Scoped #13 passed; assembled #34 pending |
+| — | SC-004 | T103, T202, T302, T401, T601 | Canary/network/export scan | Scoped adapter #12 and native tools #13 passed; later boundaries pending |
+| — | SC-005 | T113, T401 | Approval one-shot/replay counts | Scoped #13 passed; assembled #34 pending |
 | — | SC-006 | T301, T302, T311, T312 | Candidate/evidence lineage replay | Pending #31/#32 |
 | — | SC-007 | T202, T311, T312, T322, T501 | Limits/late/uncertain/delivery recovery | Pending #30/#32/#33/#14 |
 | — | SC-008 | T321, T322, T323 | End-to-end delivery matrix | Pending #33 |
-| — | SC-009 | T103, T113, T401, T402, T601 | Executed adversarial and live-gate evidence before dogfood plus final post-hardening rerun | Scoped #12 offline checks passed; live T604 and later gates pending |
+| — | SC-009 | T103, T113, T401, T402, T601 | Executed adversarial and live-gate evidence before dogfood plus final post-hardening rerun | Scoped #12/#13 offline checks passed; live T604 and later gates pending |
 | — | SC-010 | T402, T411 | Both-repository accounting and independent acceptance | Pending #34/#35 |
 | — | SC-011 | T102, T402, T411, T604 | Live ledger/usage/price reconciliation | Offline accounting passed #12; live T604 and #34/#35 pending |
 | — | SC-012 | T202, T501, T601 | Replay and telemetry outcome comparison | Pending #30/#14/#15 |
@@ -491,3 +491,7 @@ pass.
 - [x] T602 CRITICAL: Enforce disclosure grant and policy inside the concrete OpenAI adapter as well as public gateway composition per FR-006 and Constitution III (missing)
 - [x] T603 Preserve the caller's ModelRequest.attempt plus bounded retry offset in every attempt audit record per FR-005 (partial)
 - [ ] T604 [Issue #38] Execute the separately authorized, budgeted G1 OpenAI smoke through public composition and record provider/model/usage/latency/cost evidence per SC-001 and SC-011; currently UNRUN pending operator authorization and credential (missing)
+
+## Phase 10: Convergence
+
+- [x] T605 Bound native list enumeration during directory traversal with a monotonic deadline and large-directory/timeout fixtures per T112, FR-010, and SC-003 (partial)

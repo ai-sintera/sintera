@@ -22,12 +22,15 @@
 
 ## Native tools and approvals (#13)
 
-- [ ] Every call has a prior policy decision and bounded auditable result (FR-009–FR-012).
-- [ ] Absolute/traversal/link/`.git`/unsafe-name/race cases cause no outside effect (FR-011, ATK-005/006).
-- [ ] Commands use explicit executable/argument/environment policy and no implicit shell (FR-012).
-- [ ] Output floods, timeout, early leader exit, cancellation, and descendants are bounded (ATK-007/008).
-- [ ] Approval mutation, replay, expiry, cross-context, and self-approval are denied (FR-013, ATK-011).
+- [x] Every call has a prior policy decision and bounded auditable result (FR-009–FR-012).
+- [x] Absolute/traversal/link/`.git`/unsafe-name/race cases cause no outside effect (FR-011, ATK-005/006).
+- [x] Commands use explicit executable/argument/environment policy and no implicit shell (FR-012).
+- [x] Output floods, timeout, early leader exit, cancellation, and descendants are bounded (ATK-007/008).
+- [x] Approval mutation, replay, expiry, cross-context, and self-approval are denied (FR-013, ATK-011).
 - [ ] Secret exfiltration through shell, Git, network, logs, trajectories, and evidence is contained (ATK-003).
+
+Scoped #13 command/Git/network/environment/audit canary tests passed. The final ATK-003 checkbox also
+covers iterative trajectories/evidence and therefore remains open for #30/#34/#15.
 
 ## Iterative loop and evaluators (#30/#31)
 

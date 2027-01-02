@@ -13,6 +13,7 @@ members = [
     "crates/skills",
     "crates/skillopt-adapter",
     "crates/storage",
+    "crates/tools",
     "crates/worktree",
 ]
 resolver = "3"
