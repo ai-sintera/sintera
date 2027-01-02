@@ -74,7 +74,7 @@
     "producer": "Sintera trusted evaluator pack author",
     "consumers": ["Sintera independent evaluator", "Sintera run admission", "Sintera evidence replay"],
     "compatibility": "Exact 2.0 is required for real packs. MVP evaluator-pack.v1 remains fixture-only. Candidate/model repository content cannot supply pack commands, environment, source hashes, or network policy.",
-    "hashRule": "content_hash is SHA-256 over RFC 8785 canonical manifest excluding content_hash plus length-delimited declared source bytes in listed order. executable_sha256 binds exact executable bytes; candidate inputs do not alter pack identity.",
+    "hashRule": "content_hash is SHA-256 over RFC 8785 canonical manifest excluding content_hash plus each declared source's byte length as an unsigned 64-bit big-endian integer followed by its exact bytes, in listed order. executable_sha256 binds exact executable bytes; candidate inputs do not alter pack identity.",
     "invalidExamples": [{"schema_version": "2.0", "id": "unsafe", "version": "2.0.0", "project_kind": "node", "source_hashes": [], "checks": [], "capabilities": [], "content_hash": "bad"}]
   }
 }

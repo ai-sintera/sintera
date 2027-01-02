@@ -150,6 +150,31 @@ in #31, #32, and #14. The evaluator crate owns the v2 evidence value/writer; the
 types without gaining verification decision authority. A scoped scripted ModelProvider exercises this
 public runner offline; no live call or deterministic-provider fallback is part of acceptance.
 
+### Issue #31 implementation clarification
+
+Public `run_real` composition resolves each `RunConfiguration.evaluator_packs` reference from an operator
+configuration directory outside the candidate repository. The filename convention is
+`evaluator-packs/<id>-<version>.json`; a missing, substituted, stale, malformed, or hash-mismatched pack
+fails before provider execution. The explicit implementation is the evaluator crate's fixed-argv trusted
+process engine. The MVP `IndependentEvaluator` remains reachable only through deterministic fixture run
+composition and is never a fallback.
+
+Each pack check executes in a fresh detached worktree created at the exact candidate SHA and is cleaned
+after its bounded result. The evaluator therefore imports the existing worktree primitive. The native tools
+boundary exposes a reusable fixed-command adapter over `BoundedCommand`; its evaluator sandbox adds only
+read-only runtime directories derived from a pinned executable outside the candidate repository. No model,
+candidate, pack working directory, or environment value supplies a runtime directory. The sole `TMPDIR=target`
+pack setting is resolved by the evaluator to the fresh check's canonical target directory; no other environment
+path substitution exists. Existing tool command sandbox behavior remains unchanged.
+
+The coordinator derives terminal state from all required pack checks plus the independent review. It writes
+immutable `evaluation-<check-id>.json` results and `evidence-v2.json`, then appends the ordinary terminal
+verification event containing the v2 bundle. Storage recognizes the already specified v2 completed shape in
+addition to unchanged v1; it does not import evaluator code. A real failure returns a failed run with
+redacted result/evidence artifacts rather than an execution error that would hide diagnostics. Full repair,
+supersession, and crash-after-intent recovery remain #32/#14; an incomplete finalization cannot be treated
+as completed.
+
 ## Compatibility and Migration
 
 - MVP `run.v1`, `events.v1`, provider v1, trajectory v1, evaluator pack v1, evidence v1, CLI v1, and HTTP

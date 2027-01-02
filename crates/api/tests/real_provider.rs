@@ -3,9 +3,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use sintera_api::{
     LiveSmokeAuthorization, RealProviderDocuments, RealProviderSmokeRequest,
-    compose_real_model_gateway, smoke_real_provider,
+    compose_real_evaluator_packs, compose_real_model_gateway, smoke_real_provider,
 };
 use sintera_domain::OffsetDateTime;
 use sintera_model_gateway::{
@@ -207,6 +208,105 @@ fn live_smoke_requires_exact_unexpired_authorization_and_a_small_priced_budget()
     };
     let error = smoke_real_provider(request).unwrap_err();
     assert_eq!(error.code(), ErrorCode::LiveEvaluationUnauthorized);
+}
+
+#[test]
+fn public_run_composition_selects_only_exact_external_content_pinned_packs() {
+    let fixture = Fixture::new();
+    let repository = fixture.root.join("candidate-repository");
+    fs::create_dir_all(&repository).unwrap();
+    let mut documents = documents();
+    let node = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|directory| directory.join("node"))
+        .find(|path| path.is_file())
+        .unwrap()
+        .canonicalize()
+        .unwrap();
+    let pack_root = fixture.root.join("evaluator-packs");
+    fs::create_dir_all(&pack_root).unwrap();
+    let source = pack_root.join("implementation.txt");
+    fs::write(&source, "sintera-fixed-process-evaluator-v2\n").unwrap();
+    let mut pack = json!({
+        "schema_version": "2.0",
+        "id": "provider-smoke",
+        "version": "2.0.0",
+        "project_kind": "node",
+        "source_hashes": [{"path": "implementation.txt", "sha256": hex(&Sha256::digest(fs::read(&source).unwrap()))}],
+        "checks": [{
+            "id": "node-version",
+            "kind": "test",
+            "executable": node.to_str().unwrap(),
+            "executable_sha256": hex(&Sha256::digest(fs::read(node).unwrap())),
+            "fixed_arguments": ["--version"],
+            "working_directory": ".",
+            "environment": {"CI": "true"},
+            "timeout_seconds": 20,
+            "max_output_bytes": 65536,
+            "network": "deny"
+        }],
+        "capabilities": ["linux", "node"],
+        "content_hash": ""
+    });
+    let mut without_hash = pack.clone();
+    without_hash.as_object_mut().unwrap().remove("content_hash");
+    let mut hasher = Sha256::new();
+    hasher.update(serde_json::to_vec(&without_hash).unwrap());
+    let source_bytes = fs::read(&source).unwrap();
+    hasher.update((source_bytes.len() as u64).to_be_bytes());
+    hasher.update(&source_bytes);
+    pack["content_hash"] = Value::String(hex(&hasher.finalize()));
+    documents.configuration.evaluator_packs[0].content_hash =
+        pack["content_hash"].as_str().unwrap().to_owned();
+    documents.configuration = documents.configuration.seal().unwrap();
+    let configuration_path = write_documents(&fixture.root, &documents);
+    let pack_path = pack_root.join("provider-smoke-2.0.0.json");
+    fs::write(&pack_path, serde_json::to_vec_pretty(&pack).unwrap()).unwrap();
+
+    let selected =
+        compose_real_evaluator_packs(&configuration_path, &repository, &documents.configuration)
+            .unwrap();
+    assert_eq!(selected.len(), 1);
+    assert_eq!(selected[0].id, "provider-smoke");
+    assert_eq!(
+        selected[0].content_hash,
+        pack["content_hash"].as_str().unwrap()
+    );
+
+    let mut wrong_reference = documents.configuration.clone();
+    wrong_reference.evaluator_packs[0].content_hash = "ab".repeat(32);
+    wrong_reference = wrong_reference.seal().unwrap();
+    let error = compose_real_evaluator_packs(&configuration_path, &repository, &wrong_reference)
+        .unwrap_err();
+    assert_eq!(
+        error.code,
+        sintera_domain::ErrorCode::ContractValidationFailed
+    );
+
+    let candidate_configuration = write_documents(&repository, &documents);
+    let candidate_packs = repository.join("evaluator-packs");
+    fs::create_dir_all(&candidate_packs).unwrap();
+    fs::copy(
+        &pack_path,
+        candidate_packs.join("provider-smoke-2.0.0.json"),
+    )
+    .unwrap();
+    let error = compose_real_evaluator_packs(
+        candidate_configuration,
+        &repository,
+        &documents.configuration,
+    )
+    .unwrap_err();
+    assert_eq!(error.code, sintera_domain::ErrorCode::PolicyDenied);
+}
+
+fn hex(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut output = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        output.push(char::from(HEX[usize::from(byte >> 4)]));
+        output.push(char::from(HEX[usize::from(byte & 15)]));
+    }
+    output
 }
 
 /// G1 is deliberately excluded from ordinary CI. Run this exact test only after an operator supplies

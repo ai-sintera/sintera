@@ -20,7 +20,7 @@ const MAX_SMOKE_ELAPSED_SECONDS: u64 = 60;
 pub enum ProviderSelection {
     /// The pre-existing explicitly selected MVP fixture path.
     DeterministicFixture,
-    /// The production provider. Iterative real execution remains owned by issue #30.
+    /// The production provider for explicit iterative and trusted-evaluator run composition.
     OpenAi { configuration: PathBuf },
 }
 

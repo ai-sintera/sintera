@@ -12,6 +12,7 @@ const FS_REMOVE_DIR: u64 = 1 << 4;
 const FS_REMOVE_FILE: u64 = 1 << 5;
 const FS_MAKE_DIR: u64 = 1 << 7;
 const FS_MAKE_REG: u64 = 1 << 8;
+const FS_REFER: u64 = 1 << 13;
 const FS_TRUNCATE: u64 = 1 << 14;
 const FS_READ_ONLY: u64 = FS_EXECUTE | FS_READ_FILE | FS_READ_DIR;
 const FS_READ_FILE_ONLY: u64 = FS_EXECUTE | FS_READ_FILE;
@@ -24,6 +25,7 @@ const FS_STAGING: u64 = FS_READ_ONLY
     | FS_REMOVE_FILE
     | FS_MAKE_DIR
     | FS_MAKE_REG
+    | FS_REFER
     | FS_TRUNCATE;
 const LANDLOCK_RULE_PATH_BENEATH: u64 = 1;
 const PR_SET_NO_NEW_PRIVS: libc::c_int = 38;
@@ -271,6 +273,26 @@ impl Sandbox {
         worktree: &Path,
         write_roots: &[PathBuf],
     ) -> DomainResult<Arc<Self>> {
+        Self::for_command_impl(program, worktree, write_roots, false)
+    }
+
+    /// Evaluator checks use a fresh candidate worktree and a pinned executable outside that worktree.
+    /// Only that executable's dedicated toolchain runtime is added, read-only. General /usr/bin or /bin
+    /// directories are never exposed as an executable search path by this expansion.
+    pub fn for_evaluator(
+        program: &Path,
+        worktree: &Path,
+        write_roots: &[PathBuf],
+    ) -> DomainResult<Arc<Self>> {
+        Self::for_command_impl(program, worktree, write_roots, true)
+    }
+
+    fn for_command_impl(
+        program: &Path,
+        worktree: &Path,
+        write_roots: &[PathBuf],
+        evaluator_runtime: bool,
+    ) -> DomainResult<Arc<Self>> {
         let worktree = worktree.canonicalize().map_err(|_| {
             DomainError::new(
                 ErrorCode::NotFound,
@@ -290,7 +312,7 @@ impl Sandbox {
         }
         let mut paths = BTreeMap::new();
         paths.insert(worktree.clone(), FS_TRAVERSE);
-        paths.insert(program, FS_RUNTIME_FILE);
+        paths.insert(program.clone(), FS_RUNTIME_FILE);
         let entries = std::fs::read_dir(&worktree)
             .map_err(|_| policy_denied("command worktree cannot be enumerated for confinement"))?;
         for entry in entries {
@@ -376,6 +398,61 @@ impl Sandbox {
                     FS_RUNTIME
                 };
                 paths.insert(path, access);
+            }
+        }
+        if evaluator_runtime {
+            // Candidate code must not replace the pinned interpreter/compiler while it is executing.
+            paths.insert(program.clone(), FS_READ_FILE_ONLY);
+            for path in [
+                "/lib",
+                "/lib64",
+                "/usr/lib",
+                "/usr/lib64",
+                "/usr/local/lib",
+                "/usr/local/lib64",
+                "/usr/libexec",
+                "/etc/ld.so.cache",
+                "/etc/ssl",
+            ] {
+                let path = PathBuf::from(path);
+                if path.exists() {
+                    let access = if path.is_dir() {
+                        FS_READ_ONLY
+                    } else {
+                        FS_READ_FILE_ONLY
+                    };
+                    paths.insert(path, access);
+                }
+            }
+            for path in [
+                "/usr/bin/cc",
+                "/usr/bin/gcc",
+                "/usr/bin/c++",
+                "/usr/bin/as",
+                "/usr/bin/ld",
+            ] {
+                let path = Path::new(path);
+                if let Ok(canonical) = path.canonicalize()
+                    && canonical.is_file()
+                {
+                    paths.insert(canonical, FS_READ_FILE_ONLY);
+                }
+            }
+            if let Some(parent) = program.parent()
+                && !matches!(
+                    parent.to_str(),
+                    Some("/usr/bin" | "/bin" | "/usr/local/bin")
+                )
+            {
+                paths.insert(parent.to_path_buf(), FS_READ_ONLY);
+                if let Some(root) = parent.parent() {
+                    for name in ["lib", "lib64"] {
+                        let runtime = root.join(name);
+                        if runtime.is_dir() {
+                            paths.insert(runtime, FS_READ_ONLY);
+                        }
+                    }
+                }
             }
         }
         let targets = paths.keys().cloned().collect::<Vec<_>>();

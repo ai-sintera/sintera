@@ -188,11 +188,16 @@ terminal event, and returns `completed` only after full replay passes. Failed ch
 `scripts/validate_local_execution.py` and `scripts/validate_verification.py`.
 
 The explicitly selected `--provider openai --config <run-configuration.json>` path uses the iterative
-planner/worker/reviewer runner and native Tool Gateway without deterministic-provider fallback. Its scoped
-issue-#30 result preserves a real candidate, redacted trajectory v2, and candidate-pinned review in
-`verifying`; trusted real evaluator packs and successful terminal finalization remain issue #31, so the CLI
-reports that boundary rather than claiming a completed run. Offline multi-round, limit, injection, redaction,
-and no-fallback acceptance is available with `cargo test -p sintera-runner --test iterative --locked`.
+planner/worker/reviewer runner, native Tool Gateway, and trusted evaluator packs without deterministic-provider
+fallback. Each `evaluator_packs` reference resolves to `evaluator-packs/<id>-<version>.json` beside the
+operator configuration, outside the candidate repository. Manifest/source/executable hashes must match before
+provider execution. Every declared check runs with fixed argv, an explicit credential-free environment,
+network denial, bounded output/time and process-group cleanup in a fresh worktree at the exact candidate SHA.
+The real path writes `evaluation-<check-id>.json` and `evidence-v2.json`; failed/denied/timeout checks produce
+`failed`, never `completed`, and retain redacted diagnostics. Offline Rust/Node and security acceptance is
+available with `cargo test -p sintera-evaluator --test real_packs --locked` and
+`cargo test -p sintera-coordinator --test real_verification --locked`. The earlier fixture evaluator remains
+restricted to the explicit deterministic run identity; it is not a real-run fallback.
 
 For an existing experiment in the current repository's `.sintera/sintera.db`, the decision commands are:
 

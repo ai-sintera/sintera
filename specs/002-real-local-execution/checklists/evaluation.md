@@ -17,7 +17,7 @@
 - [ ] Opt-in real provider smoke runs through public composition and records usage/latency/cost status (G1).
 - [ ] Missing real configuration never invokes the deterministic fixture (SC-001).
 - [ ] Non-fixture multi-round execution produces a real diff with at least three tool rounds (G2, SC-001).
-- [ ] Real Rust and Node packs execute declared checks and preserve candidate-pinned diagnostics (G3).
+- [x] Real Rust and Node packs execute declared checks and preserve candidate-pinned diagnostics (G3).
 - [ ] Deliberate check failure is repaired once within budget and exhaustion stops further work (G3, SC-006/007).
 
 ## Delivery, recovery, and security

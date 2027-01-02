@@ -3,7 +3,7 @@
 **Input**: Design documents from `specs/002-real-local-execution/`
 **Prerequisites**: `spec.md`, `research.md`, `architecture.yaml`, `data-model.md`, `contracts/`, `plan.md`,
 `threat-model.md`, `evaluation-plan.md`
-**Status**: T001–T009 specification, T101–T103/T602–T603, T111–T113/T605 native-tool, and T201–T202 iterative-loop offline implementation evidence passed; T604 live acceptance is separately tracked in issue #38 under ADR-008; all later runtime tasks are pending
+**Status**: T001–T009 specification, T101–T103/T602–T603, T111–T113/T605 native-tool, T201–T202 iterative-loop, and T301–T302 trusted-evaluator offline implementation evidence passed; T604 live acceptance is separately tracked in issue #38 under ADR-008; all later runtime tasks are pending
 
 ## Format
 
@@ -227,30 +227,29 @@ configuration never invoke fixture output.
   - **Owner**: Implementer
   - **Evidence**: Passed scoped offline; see `evidence.md` Iterative limits and trajectory
 
-- [ ] T301 [US1] Implement trusted evaluator pack v2 selection and real Rust/Node pack fixtures
+- [x] T301 [US1] Implement trusted evaluator pack v2 selection and real Rust/Node pack fixtures
   - **FR**: FR-017, FR-018
   - **SC**: SC-002, SC-006
   - **Input**: `data-model.md` `EvaluatorPack.id/version/project_kind/source_hashes/checks/capabilities/content_hash`; evaluator pack v2; ADR research D5
-  - **Paths**: `crates/evaluator/`, `crates/api/`, `verification-packs/`, `tests/`
+  - **Paths**: `crates/evaluator/`, `crates/api/`, `crates/runner/`, `verification-packs/`, `tests/`
   - **Depends on**: T202
   - **Tests**: Failing pack/source/command identity and selection tests; real Rust/Node test/lint/typecheck/build fixtures; explicit MVP fixture-only selection
   - **Acceptance**: Only operator-selected content/source-pinned packs run; candidate/model cannot replace pack identity; representative real checks execute in both project kinds
   - **Owner**: Implementer
-  - **Evidence**: Pending `evidence.md` Real evaluator packs
+  - **Evidence**: Passed scoped offline; see `evidence.md` Real evaluator packs
 
-- [ ] T302 [US1] Execute bounded real checks and persist candidate-pinned evaluator results/evidence
+- [x] T302 [US1] Execute bounded real checks and persist candidate-pinned evaluator results/evidence
   - **FR**: FR-019, FR-020
   - **SC**: SC-004, SC-006
   - **Input**: `data-model.md` `EvaluatorResult.id/run_id/candidate_revision/pack_id/pack_version/pack_content_hash/check_id/command_identity/status/exit_code/diagnostics/output_sha256/started_at/finished_at/content_hash`; evaluator result/evidence v2
-  - **Paths**: `crates/evaluator/`, `crates/coordinator/`, `tests/`
+  - **Paths**: `crates/evaluator/`, `crates/coordinator/`, `crates/storage/`, `crates/tools/`, `crates/providers/`, `crates/worktree/`, `crates/api/`, `crates/cli/`, `tests/`
   - **Depends on**: T301
   - **Tests**: Test-first fixed command/environment/network/path/link/flood/timeout/descendant cases, candidate/pack mismatch, failed gate, redacted diagnostics, hash replay
   - **Acceptance**: Real failed/denied/timeout checks prevent `Run.completed`; all results bind exact candidate/pack/command and preserve useful bounded redacted diagnostics
   - **Owner**: Implementer
-  - **Evidence**: Pending `evidence.md` Real evaluator evidence
+  - **Evidence**: Passed scoped offline; see `evidence.md` Real evaluator evidence
 
-**Checkpoint**: US1 is accepted only after real multi-round execution and trusted evaluation evidence passes;
-offline fixtures alone do not satisfy the opt-in real-provider portion.
+**Checkpoint**: US1 offline trusted evaluation evidence passed; live provider acceptance remains #38.
 
 ## Phase 4: User Story 3 - Repair Within Fixed Limits (Priority: P2, Issue #32)
 
@@ -414,7 +413,7 @@ never satisfies a runtime measurement; an unrun live gate is never a pass.
 | FR-005 | — | T102 | Usage/latency/cost/retry/timeout budget tests | Offline passed #12/T603; live T604 pending |
 | FR-006 | — | T002, T103, T201 | Disclosure scope and egress tests | Gateway+adapter passed #12/T602; iterative #30 passed offline |
 | FR-007 | — | T103, T202, T401 | Credential environment/artifact/canary scans | Scoped adapter canaries passed #12; iterative #30 passed offline; assembled #34 pending |
-| FR-008 | — | T103, T401 | Fixed provider and denied tool/evaluator network tests | Fixed-origin #12 and native-tool denial #13 passed; evaluator/assembled #31/#34 pending |
+| FR-008 | — | T103, T401 | Fixed provider and denied tool/evaluator network tests | Fixed-origin #12, native-tool #13, and scoped evaluator #31 passed; assembled #34 pending |
 | FR-009 | — | T004, T111 | Tool registry/schema invalid dispatch | Offline #13 passed |
 | FR-010 | — | T111 | Prior policy/audit ordering and bypass tests | Offline #13 passed |
 | FR-011 | — | T112, T401 | Path/link/Git/race security matrix | Scoped #13 passed; assembled #34 pending |
@@ -423,10 +422,10 @@ never satisfies a runtime measurement; an unrun live gate is never a pass.
 | FR-014 | — | T201 | Non-fixture multi-round real-context execution | Offline #30 passed |
 | FR-015 | — | T201 | Tool-only mutation and candidate-pinned distinct review | Offline #30 passed |
 | FR-016 | — | T202 | Round/context/token/time/cost stop matrix | Offline #30 passed |
-| FR-017 | — | T301 | Trusted pack/source/command selection and substitution | Pending #31 |
-| FR-018 | — | T301 | Real Rust/Node checks and explicit fixture mode | Pending #31 |
-| FR-019 | — | T302, T401 | Evaluator isolation and failure tests | Pending #31/#34 |
-| FR-020 | — | T302, T312 | Candidate/pack identity, failed gate, redaction, replay | Pending #31/#32 |
+| FR-017 | — | T301 | Trusted pack/source/command selection and substitution | Scoped offline #31 passed |
+| FR-018 | — | T301 | Real Rust/Node checks and explicit fixture mode | Scoped offline #31 passed |
+| FR-019 | — | T302, T401 | Evaluator isolation and failure tests | Scoped #31 passed; assembled #34 pending |
+| FR-020 | — | T302, T312 | Candidate/pack identity, failed gate, redaction, replay | Scoped #31 passed; repair replay #32 pending |
 | FR-021 | — | T311 | Repair eligibility/feedback/shared budget | Pending #32 |
 | FR-022 | — | T311, T312 | Parent-linked immutable candidates and late/duplicate rejection | Pending #32 |
 | FR-023 | — | T312 | Fresh verification, supersession, exhaustion, terminal replay | Pending #32 |
@@ -440,11 +439,11 @@ never satisfies a runtime measurement; an unrun live gate is never a pass.
 | FR-031 | — | T402, T411 | Frozen manifests and reproducible full-case results | Pending #34/#35 |
 | FR-032 | — | T102, T402, T411, T604 | Authorization/price/reservation/exhaustion ledger | Offline authorization/budget passed #12; live T604 and #34/#35 pending |
 | — | SC-001 | T101, T201, T604 | Real multi-round diff and zero fixture fallback | No-fallback #12 and offline iterative #30 passed; live T604 pending |
-| — | SC-002 | T102, T111, T301 | Compatibility accepted/rejected counts | Provider #12 and native tools #13 passed; evaluator #31 pending |
+| — | SC-002 | T102, T111, T301 | Compatibility accepted/rejected counts | Provider #12, native tools #13, and evaluator #31 passed |
 | — | SC-003 | T111, T112, T113, T401 | Tool policy/process/security measurements | Scoped #13 passed; assembled #34 pending |
-| — | SC-004 | T103, T202, T302, T401, T601 | Canary/network/export scan | Scoped adapter #12, native tools #13, and iterative #30 passed; evaluator/assembled/observability boundaries pending |
+| — | SC-004 | T103, T202, T302, T401, T601 | Canary/network/export scan | Scoped adapter #12, native tools #13, iterative #30, and evaluator #31 passed; assembled/observability boundaries pending |
 | — | SC-005 | T113, T401 | Approval one-shot/replay counts | Scoped #13 passed; assembled #34 pending |
-| — | SC-006 | T301, T302, T311, T312 | Candidate/evidence lineage replay | Pending #31/#32 |
+| — | SC-006 | T301, T302, T311, T312 | Candidate/evidence lineage replay | Candidate-pinned real evidence #31 passed; repair lineage #32 pending |
 | — | SC-007 | T202, T311, T312, T322, T501 | Limits/late/uncertain/delivery recovery | Iterative limits #30 passed; repair/delivery/recovery #32/#33/#14 pending |
 | — | SC-008 | T321, T322, T323 | End-to-end delivery matrix | Pending #33 |
 | — | SC-009 | T103, T113, T401, T402, T601 | Executed adversarial and live-gate evidence before dogfood plus final post-hardening rerun | Scoped #12/#13 offline checks passed; live T604 and later gates pending |

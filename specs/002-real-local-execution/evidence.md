@@ -1,11 +1,11 @@
 # Evidence: Real Local Execution
 
 **Scope**: Issue #29 specification/architecture/threat-model artifacts and future real-execution evidence
-**Status**: Issue #29 design plus issue #12 provider-gateway and issue #13 native-tool offline
-implementation, compatibility, and scoped security evidence passed. Separately authorized G1 execution is
-tracked as T604 in issue #38 under ADR-008; it is UNRUN and no live-provider success is claimed. Iterative
-loop, evaluator, delivery, durable-checkpoint, observability, assembled-security, and dogfood checks remain
-pending their owning issues. Required remote PR CI is a separate delivery gate.
+**Status**: Issue #29 design plus issue #12 provider-gateway, issue #13 native-tool, issue #30 iterative-loop,
+and issue #31 trusted-evaluator offline implementation, compatibility, and scoped security evidence passed.
+Separately authorized G1 execution is tracked as T604 in issue #38 under ADR-008; it is UNRUN and no
+live-provider success is claimed. Repair, delivery, durable-checkpoint, observability, assembled-security, and
+dogfood checks remain pending their owning issues. Required remote PR CI is a separate delivery gate.
 
 This file records only executed checks and actual outcomes. A pending section is a planned evidence anchor,
 not a pass. Completed MVP evidence remains exclusively in `specs/001-mvp/evidence.md` and is not rewritten.
@@ -173,8 +173,8 @@ not a pass. Completed MVP evidence remains exclusively in `specs/001-mvp/evidenc
 
 ## Disclosure, credential, and network boundaries (issue #12)
 
-Executed scoped #12 results are recorded above. Iterative #30 results are now recorded below; evaluator,
-assembled adversarial, and observability evidence remains pending #31/#34/#15.
+Executed scoped #12 results are recorded above. Iterative #30 and evaluator #31 results are recorded below;
+assembled adversarial and observability evidence remains pending #34/#15.
 
 ## Native tools (issue #13; scoped offline implementation pass)
 
@@ -358,10 +358,99 @@ assembled adversarial, and observability evidence remains pending #31/#34/#15.
   telemetry gates. Remote PR CI is a separate delivery gate and is not presumed from these local results.
 
 
-## Real evaluator packs and evidence (pending #31)
+## Real evaluator packs and evidence (issue #31; scoped offline implementation pass)
 
-Pending FR-017–FR-020 trusted Rust/Node checks, evaluator isolation, candidate/evaluator pinning,
-redaction, failed-gate, and SC-004/006 scoped results.
+### Test-first, defects, and remediation
+
+- `cargo test -p sintera-evaluator --test real_packs --locked` was first run with the new contract/security
+  fixtures before implementation. It failed to compile on the absent `TrustedEvaluatorPack`,
+  `TrustedEvaluator`, real request/engine, and worktree dependency. `cargo test -p sintera-coordinator --test
+  real_verification --locked` likewise failed on the absent real engine/finalization/replay API. The public
+  API pack-selection test failed on absent `compose_real_evaluator_packs`. These expected failures established
+  negative coverage and were not counted as passes.
+- The first executable fixture mistakenly hex-encoded the entire Node binary instead of its SHA-256, producing
+  a roughly 254 MB manifest that the 1 MiB loader bound correctly rejected. The fixture was corrected to hash
+  first; the byte bound remained unchanged. One interrupted aggregate run left only its inspected temporary
+  fixture; no evaluator process survived. That fixture and a later ordinary-Cargo comparison directory were
+  removed. Only the inspected Cargo incremental cache was removed to recover disk space; source and user files
+  were not deleted.
+- Execution remediation was driven by real failures: the evaluator sandbox gained read-only OpenSSL/system
+  compiler runtime files, the Rust project declared its own workspace to prevent parent-repository reads, and
+  Landlock `FS_REFER` enabled cross-directory atomic output within writable staging roots. The fixed
+  `TMPDIR=target` setting resolves only to each fresh check worktree's target directory. Rust then passed real
+  test/lint/typecheck/build, Node passed all four declared checks, and timeout/descendant, network, output,
+  environment, path, link, and identity cases passed without weakening their assertions.
+- Final review added recovery-event references to real terminal evidence and an exact deterministic Run
+  identity check around the old fixture evaluator. This prevents the v1 fixture from becoming a manual real-run
+  fallback. The complete workspace suite was rerun after those final code changes.
+
+### FR-017/018 trusted selection and real project checks
+
+- Public `compose_real_evaluator_packs` validates the sealed Run configuration and resolves each exact
+  id/version/content-hash reference from `evaluator-packs/<id>-<version>.json` beside the operator
+  configuration. The canonical pack root and source roots must be outside the candidate repository. Missing,
+  duplicate, malformed, wrong-hash, candidate-local, or substituted packs fail before provider gateway
+  construction, credential resolution, or provider spend. The focused public API test passed; it creates no
+  provider and performs no network call.
+- `TrustedEvaluatorPack::load` accepts exact schema 2.0 only, enforces project/capability and globally unique
+  check identities, fixed argv with no shell, a Rust/Node executable allowlist, canonical regular executables,
+  normalized working directories, bounded explicit environments, network denial, and resource limits.
+  Independently computed SHA-256 fixtures verify canonical manifest bytes excluding `content_hash`, followed by
+  unsigned-big-endian length-delimited source bytes in declared order. Source, manifest, executable, and command
+  substitution tests fail closed.
+- The real Rust fixture executed locked offline `cargo test`, `cargo clippy -- -D warnings`, `cargo check`, and
+  `cargo build`. The Node fixture executed `node --test`, syntax lint, public-interface typecheck, and a real
+  build script writing `dist/output.txt`. All eight results had exit zero and passed their result contract and
+  content-hash validation. Every result named the computed full candidate SHA and exact pack/command identity.
+- Every check created a fresh detached worktree at the candidate SHA, not a view of the mutable worker checkout.
+  A deliberately different uncommitted worker file was not evaluated. Only the original assigned worktree
+  remained after evaluation. `verification-packs/fixtures/` documents that candidate fixtures are untrusted
+  project data and why machine-specific executable-pinned manifests are generated separately.
+
+### FR-019/020 and SC-004/006 scoped security and terminal evidence
+
+- The fixed command adapter reuses `BoundedCommand` with `env_clear`, explicit allowed environment, monotonic
+  timeout, bounded stdout/stderr, network-denying seccomp, Landlock filesystem confinement, and complete process
+  group termination. Pinned evaluator executables and derived runtime paths are read-only. General `/usr/bin` or
+  `/bin` is not mounted as an executable directory; only named standard compiler/linker binaries and required
+  read-only runtime/configuration paths are added.
+- Executed denial cases covered `/bin/sh`, `LD_PRELOAD`, `OPENAI_API_KEY`, absolute/parent/`.git` working paths,
+  source and candidate symlinks, executable-hash substitution, candidate-local sources, and output flood. The
+  explicit-environment fixture observed exactly its declared `CI` entry and no ambient variables. A Node network
+  fixture failed with `EPERM`; a 200 KB output fixture with a 64-byte bound returned denied with
+  `output_limit_exceeded`; and a one-second parent+descendant timeout returned timeout with no live process whose
+  working directory was the isolated check worktree.
+- Failed diagnostics retained the useful deliberate failure text while replacing the credential canary with a
+  stable redaction marker. Neither result nor persisted JSON contained the canary. Diagnostics are control-
+  sanitized and capped at 65,536 bytes; `output_sha256` covers bounded raw stdout/stderr before redaction only
+  inside the trusted evaluator. Every result seals run, candidate, pack/source identity, check, executable hash,
+  canonical argument hash, status, nullable exit code, timestamps, diagnostics, and output hash.
+- Coordinator finalization requires exactly one matching result for every selected pack check. Candidate mismatch
+  returns `candidate_revision_mismatch`; pack/check/command substitution returns contract failure; neither writes
+  terminal evidence nor changes `Run.verifying`. Only all passed checks plus an approved candidate-pinned review
+  can produce `Run.completed`. Failed real checks returned `Run.failed` with useful redacted diagnostics and a
+  failed candidate record.
+- Successful finalization wrote read-only `evaluation-<check-id>.json` and `evidence-v2.json`, embedded the
+  identical v2 bundle/hash in `verification.completed`, and preserved a pre-existing late-result recovery
+  reference. Repeated finalization replayed without another check or terminal event. Snapshot matched event
+  replay, and mutating a result file made real replay fail with `evidence_immutable`. Failed finalization used
+  `verification.failed` and preserved replayable v2 evidence.
+
+### Executed commands and scoped result
+
+- Final focused suites: `sintera-evaluator --test real_packs` **7/7 passed**; `sintera-coordinator --test
+  real_verification` **4/4 passed**; public API exact-pack selection **passed**. Existing deterministic fixture
+  execution and verification remained in the workspace suite.
+- After the final code changes, `RUST_TEST_THREADS=1 cargo test --workspace --all-features --locked` completed
+  **211 passed, 1 ignored, 0 failed across 58 suites**. The only ignored test is the separately authorized live
+  OpenAI smoke #38; it was not run and no paid provider call occurred.
+- `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, and
+  `cargo check --workspace --locked` passed with no warnings accepted. `uv lock --check`, script syntax, and
+  `git diff --check` passed. `./scripts/validate-sdd` validated **42 contracts across two features**, and the
+  complete Python discovery passed **53/53**.
+- This is scoped offline evaluator evidence, not live-provider quality, repair, delivery, durable restart,
+  assembled ATK, observability, or dogfood acceptance. Those remain with #32/#33/#34/#14/#15/#35/#38. Remote PR
+  CI is reported separately and is not inferred from these local results.
 
 ## Candidate lineage and bounded repair (pending #32)
 
@@ -401,11 +490,11 @@ and independent verdict with exact source/artifact hashes.
 
 ## Known limitations
 
-- Issues #12/#13/#30 implement the provider-neutral gateway, one production OpenAI adapter, scoped native
-  Tool Gateway, and iterative planner/worker/reviewer execution with partial evidence. Real evaluator packs,
-  repair, delivery, durable checkpoints, observability, dogfood, and live smoke remain downstream. Successful
-  #30 candidates are `verifying`, not accepted or `completed`; those boundaries are explicit in the scoped
-  offline evidence.
+- Issues #12/#13/#30/#31 implement the provider-neutral gateway, one production OpenAI adapter, scoped native
+  Tool Gateway, iterative planner/worker/reviewer execution, and independently selected content-pinned real
+  evaluator packs with terminal evidence v2. Repair, delivery, durable checkpoints, observability, dogfood, and
+  live smoke remain downstream. Trusted checks are scoped to their selected packs; they do not imply candidate
+  acceptance, merged delivery, or a general quality guarantee.
 - Public provider documentation and exact reqwest tag/transitive lock/licenses were reviewed without a live
   API request. The G1 live smoke remains UNRUN and is owned by issue #38/T604 under ADR-008; exact
   OpenTelemetry dependencies remain a #15 research gate.

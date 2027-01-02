@@ -10,7 +10,9 @@ use sintera_domain::{
 };
 pub use sintera_evaluator::VerificationRequest;
 use sintera_evaluator::{
-    EvidenceBundle, IndependentEvaluator, VerificationEngine, prepare_evidence, replay,
+    EvaluatorResult, EvidenceBundle, EvidenceBundleV2, IndependentEvaluator,
+    RealVerificationEngine, RealVerificationRequest, VerificationEngine, prepare_evidence,
+    prepare_real_evidence, replay, verify_real_evidence,
 };
 use sintera_storage::{ProjectionSet, RunSnapshot, StorageError, Store};
 
@@ -61,6 +63,14 @@ pub enum SubmissionOutcome {
 pub struct Finalization {
     pub run: Run,
     pub evidence: EvidenceBundle,
+    pub evidence_path: std::path::PathBuf,
+}
+
+#[derive(Debug)]
+pub struct RealFinalization {
+    pub run: Run,
+    pub evidence: EvidenceBundleV2,
+    pub results: Vec<EvaluatorResult>,
     pub evidence_path: std::path::PathBuf,
 }
 
@@ -918,6 +928,90 @@ impl Coordinator {
         self.snapshot(run_id)
     }
 
+    pub fn finalize_real_with(
+        &mut self,
+        engine: &dyn RealVerificationEngine,
+        mut request: RealVerificationRequest,
+    ) -> DomainResult<RealFinalization> {
+        let snapshot = self.snapshot(&request.run.id)?;
+        let run = required_run(&snapshot, &request.run.id)?;
+        let evidence_path = request.artifact_root.join("evidence-v2.json");
+        if matches!(run.state, RunState::Completed | RunState::Failed) {
+            let (evidence, results) =
+                replay_real_records(&self.store, &run.id, &request.artifact_root)?;
+            return Ok(RealFinalization {
+                run,
+                evidence,
+                results,
+                evidence_path,
+            });
+        }
+        if run.state != RunState::Verifying {
+            return Err(invalid_transition(
+                "only a candidate-pinned verifying Run can finalize real evaluation",
+            ));
+        }
+        request.run = run.clone();
+        let report = engine.evaluate(&request)?;
+        let events = self.store.events(&run.id).map_err(map_storage)?;
+        let evidence = prepare_real_evidence(&report, &request, &events)?;
+        let terminal_state = evidence.terminal_state;
+        let mut projected = run.clone();
+        projected.transition_to(terminal_state, evidence.created_at)?;
+        let event_type = match terminal_state {
+            RunState::Completed => "verification.completed",
+            RunState::Failed => "verification.failed",
+            _ => unreachable!("real evidence terminal state is constrained"),
+        };
+        let event_id = stable_id(
+            "real-verification-final",
+            &[&run.id, &run.candidate_revision.clone().unwrap_or_default()],
+        );
+        let event = self.append_for_run(
+            &run,
+            &event_id,
+            event_type,
+            evidence.created_at,
+            json!({
+                "evidence": evidence.clone(),
+                "evidence_content_hash": evidence.content_hash,
+            }),
+            ProjectionSet::default().with_run(projected),
+        )?;
+        if event.event_type != event_type
+            || event.data.get("evidence")
+                != Some(&serde_json::to_value(&evidence).map_err(|_| {
+                    DomainError::validation("real final evidence cannot be serialized")
+                })?)
+        {
+            return Err(DomainError::new(
+                ErrorCode::EvidenceImmutable,
+                "terminal real verification event contains different evidence",
+            ));
+        }
+        let snapshot = self.snapshot(&run.id)?;
+        if snapshot != self.replay(&run.id)? {
+            return Err(DomainError::new(
+                ErrorCode::ExecutionFailed,
+                "real terminal projection does not match event replay",
+            ));
+        }
+        let (replayed, results) =
+            replay_real_records(&self.store, &run.id, &request.artifact_root)?;
+        if replayed != evidence {
+            return Err(DomainError::new(
+                ErrorCode::EvidenceImmutable,
+                "persisted real evidence differs from the prepared terminal decision",
+            ));
+        }
+        Ok(RealFinalization {
+            run: required_run(&snapshot, &run.id)?,
+            evidence,
+            results,
+            evidence_path,
+        })
+    }
+
     pub fn finalize(&mut self, request: VerificationRequest) -> DomainResult<Finalization> {
         self.finalize_with(&IndependentEvaluator, request)
     }
@@ -1024,6 +1118,73 @@ impl Coordinator {
             .append_event(event, projections)
             .map_err(map_storage)
     }
+}
+
+pub fn replay_real(
+    store: &Store,
+    run_id: &str,
+    artifact_root: &Path,
+) -> DomainResult<EvidenceBundleV2> {
+    replay_real_records(store, run_id, artifact_root).map(|(evidence, _)| evidence)
+}
+
+fn replay_real_records(
+    store: &Store,
+    run_id: &str,
+    artifact_root: &Path,
+) -> DomainResult<(EvidenceBundleV2, Vec<EvaluatorResult>)> {
+    let events = store.events(run_id).map_err(map_storage)?;
+    let snapshot = store.replay_run(run_id).map_err(map_storage)?;
+    let run = required_run(&snapshot, run_id)?;
+    let terminal: Vec<&Event> = events
+        .iter()
+        .filter(|event| {
+            matches!(
+                event.event_type.as_str(),
+                "verification.completed" | "verification.failed"
+            )
+        })
+        .collect();
+    if terminal.len() != 1 {
+        return Err(invalid_transition(
+            "real evidence replay requires exactly one terminal verification event",
+        ));
+    }
+    let terminal = terminal[0];
+    let expected_event = match run.state {
+        RunState::Completed => "verification.completed",
+        RunState::Failed => "verification.failed",
+        _ => {
+            return Err(DomainError::new(
+                ErrorCode::EvidenceImmutable,
+                "real terminal evidence does not match the Run projection",
+            ));
+        }
+    };
+    if terminal.event_type != expected_event
+        || terminal.candidate_revision != run.candidate_revision
+        || terminal.base_revision != run.base_revision
+    {
+        return Err(DomainError::new(
+            ErrorCode::EvidenceImmutable,
+            "real terminal event identity does not match the Run",
+        ));
+    }
+    let embedded: EvidenceBundleV2 =
+        serde_json::from_value(terminal.data.get("evidence").cloned().ok_or_else(|| {
+            DomainError::new(
+                ErrorCode::EvidenceImmutable,
+                "terminal event has no real evidence",
+            )
+        })?)
+        .map_err(|_| {
+            DomainError::new(
+                ErrorCode::EvidenceImmutable,
+                "terminal event evidence is not evidence-bundle.v2",
+            )
+        })?;
+    let results = verify_real_evidence(&run, artifact_root, &embedded, &events, terminal.sequence)?;
+    Ok((embedded, results))
 }
 
 fn changed_graph_projections(before: &RunSnapshot, graph: &TaskGraph) -> ProjectionSet {

@@ -78,6 +78,7 @@ modules:
       - crates/storage/
       - crates/providers/
       - crates/tools/
+      - crates/worktree/
       - crates/observability/
   - path: crates/skillopt-adapter/
     status: unchanged

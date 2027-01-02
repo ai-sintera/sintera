@@ -164,6 +164,22 @@ impl BoundedCommand {
         Ok(self)
     }
 
+    /// Confine an evaluator's fixed command to a fresh candidate worktree. Runtime expansion is limited
+    /// to read-only directories derived from the pinned executable and never comes from pack arguments.
+    pub fn with_evaluator_sandbox(
+        mut self,
+        worktree: &Path,
+        write_roots: &[PathBuf],
+    ) -> DomainResult<Self> {
+        self.sandbox = Some(Sandbox::for_evaluator(
+            &self.program,
+            worktree,
+            write_roots,
+        )?);
+        self.network_denied = true;
+        Ok(self)
+    }
+
     /// Apply Landlock filesystem rules and seccomp network denial in the child process.
     /// Unsupported kernels fail before process launch.
     pub fn with_filesystem_sandbox(
