@@ -8,11 +8,19 @@ use sintera_domain::{DomainError, ErrorCode, OffsetDateTime};
 pub use sintera_domain::{RunState, SkillManifest};
 use sintera_runner::{ExecutionOutcome, LocalExecutionConfig, Redactor, execute_deterministic};
 
+mod real_provider;
+
+pub use real_provider::{
+    LiveSmokeAuthorization, ProviderSelection, RealProviderDocuments, RealProviderSmokeRequest,
+    compose_real_model_gateway, smoke_real_provider,
+};
+
 #[derive(Debug, Clone)]
 pub struct ExecuteLocalRequest {
     pub repository: PathBuf,
     pub brief: String,
     pub wait: bool,
+    pub provider: ProviderSelection,
 }
 
 #[derive(Debug)]
@@ -56,7 +64,30 @@ impl From<DomainError> for ApiError {
     }
 }
 
+impl ApiError {
+    fn from_model(error: sintera_model_gateway::ModelError) -> Self {
+        use sintera_model_gateway::ErrorCode as ModelErrorCode;
+        let code = match error.code() {
+            ModelErrorCode::Timeout
+            | ModelErrorCode::BudgetExhausted
+            | ModelErrorCode::RecoveryUnresolved
+            | ModelErrorCode::ExecutionFailed => ErrorCode::ExecutionFailed,
+            _ => ErrorCode::PolicyDenied,
+        };
+        Self {
+            code,
+            message: format!("{}: {}", error.code(), error.message()),
+        }
+    }
+}
+
 pub fn execute(request: ExecuteLocalRequest) -> Result<ExecutionOutcome, ApiError> {
+    if !matches!(request.provider, ProviderSelection::DeterministicFixture) {
+        return Err(ApiError {
+            code: ErrorCode::PolicyDenied,
+            message: "provider_not_configured: execute accepts only the explicit deterministic fixture path".to_owned(),
+        });
+    }
     if !request.wait {
         return Err(ApiError {
             code: ErrorCode::ContractValidationFailed,
@@ -85,10 +116,19 @@ pub fn run(request: ExecuteLocalRequest) -> Result<RunLocalOutcome, ApiError> {
             message: "run brief must be nonempty".to_owned(),
         });
     }
+    if let ProviderSelection::OpenAi { configuration } = &request.provider {
+        let documents = RealProviderDocuments::load(configuration).map_err(ApiError::from_model)?;
+        let _gateway = compose_real_model_gateway(&documents).map_err(ApiError::from_model)?;
+        return Err(ApiError {
+            code: ErrorCode::ExecutionFailed,
+            message: "execution_failed: real iterative execution is owned by issue #30; no provider call or fixture fallback occurred".to_owned(),
+        });
+    }
     let execution = execute(ExecuteLocalRequest {
         repository: request.repository,
         brief: request.brief,
         wait: true,
+        provider: ProviderSelection::DeterministicFixture,
     })?;
     let artifact_root = execution
         .artifact_paths

@@ -46,25 +46,40 @@ fixtures without credentials or external provider access.
 Expected evidence is organized by the future sections in [evidence.md](evidence.md). Any skipped/unrun
 case remains explicit and cannot satisfy a required criterion.
 
-## Future opt-in real provider smoke (#12)
+## Issue #12: offline provider gateway and separately authorized live smoke
 
-Prerequisites are an operator-owned OpenAI credential available to the provider process as
-`OPENAI_API_KEY`, an exact reviewed provider/model/price profile, an explicit disclosure grant for a
-non-sensitive fixture, and a small authorized budget. Never place the credential in a config file,
-command argument, prompt, repository, log, or benchmark artifact.
-
-Planned public composition:
+The provider-neutral gateway and fixed-origin OpenAI Responses adapter are covered by ordinary offline
+tests. Public API composition loads `run-configuration.json` plus the reviewed sibling documents
+`provider-profile.json`, `disclosure-grant.json`, and `execution-policy.json`. All content hashes and
+references must match. Credentials are resolved only when a call is made.
 
 ```bash
-sintera run --repository /path/to/authorized-fixture \
-  --brief 'Make the declared small change' \
-  --provider openai --config /path/to/run-configuration.json --wait
+cargo test -p sintera-model-gateway -p sintera-openai-provider -p sintera-api --all-features --locked
+cargo test -p sintera-cli --test execute real_provider_without_configuration --locked
 ```
 
-Expected: a real model call through the Model Gateway, usage/latency/cost status, native tool rounds, and
-candidate-pinned verification. Missing configuration/capability/credential/disclosure fails explicitly;
-the deterministic fixture is never substituted. This call is skipped/unrun without separate authorization
-and is not part of ordinary CI.
+The G1 smoke test is `#[ignore]` and never runs in ordinary CI. It requires separate operator
+authorization, an operator-owned `OPENAI_API_KEY` available only to the provider process, and two
+nonsecret path variables: `SINTERA_OPENAI_SMOKE_CONFIG` for the run configuration and
+`SINTERA_OPENAI_SMOKE_AUTHORIZATION` for a JSON authorization containing `configuration_hash`,
+`max_cost_micro_usd`, and `expires_at`. The exact configuration must limit the smoke to one provider
+call, 4,096 input tokens, 64 output tokens, 60 seconds, and a priced monetary cap no greater than the
+authorization. Do not put credential values in any file, command argument, prompt, or log.
+
+After explicit authorization, run only:
+
+```bash
+cargo test -p sintera-api --test real_provider \
+  opt_in_real_openai_smoke_through_public_composition -- --ignored --exact
+```
+
+Expected: one real OpenAI Responses call through public API composition with provider, exact model,
+usage, latency, and priced cost metadata. Missing inputs leave G1 explicitly unrun. Live acceptance is
+tracked separately in issue #38 (T604, ADR-008); an offline-only #12 delivery must not claim this evidence.
+The existing
+`sintera run --provider openai --config ...` selection validates composition but deliberately returns
+an explicit issue-#30 boundary before any provider call; the iterative real run is not implemented by
+#12 and never falls back to the deterministic fixture.
 
 ## Future live dogfooding (#35)
 

@@ -3,7 +3,7 @@
 **Input**: Design documents from `specs/002-real-local-execution/`
 **Prerequisites**: `spec.md`, `research.md`, `architecture.yaml`, `data-model.md`, `contracts/`, `plan.md`,
 `threat-model.md`, `evaluation-plan.md`
-**Status**: T001–T009 local specification/tooling evidence passed; required PR CI is separate; all downstream runtime tasks are pending
+**Status**: T001–T009 specification and T101–T103/T602–T603 offline implementation evidence passed; T604 live acceptance is separately tracked in issue #38 under ADR-008; all later runtime tasks are pending
 
 ## Format
 
@@ -135,7 +135,7 @@ configuration never invoke fixture output.
 
 ### Tests and Model Gateway (#12)
 
-- [ ] T101 [US1] Implement provider-neutral admission, profiles, and public real-provider composition in `crates/model-gateway/`
+- [x] T101 [US1] Implement provider-neutral admission, profiles, and public real-provider composition in `crates/model-gateway/`
   - **FR**: FR-001, FR-002, FR-003
   - **SC**: SC-001, SC-002
   - **Input**: `data-model.md` `RealRunConfiguration.id/run_id/mode/provider_profile_id/provider_profile_hash/credential_reference/evaluator_packs/execution_policy_hash/disclosure_grant_hash/budgets/repair/retention/created_at/content_hash`, `ProviderProfile.id/provider/protocol/endpoint/model/capabilities/max_context_tokens/max_output_tokens/price/content_hash`; ADR-001; provider/run-config schemas
@@ -144,9 +144,9 @@ configuration never invoke fixture output.
   - **Tests**: Failing capability/admission/public-composition tests; exact reqwest/transitive lock and license review; missing/failed real config fixture-invocation canary; opt-in smoke is separate
   - **Acceptance**: Unsupported capabilities fail before spend/mutation, coordinator is provider-neutral, and no real path selects deterministic fallback
   - **Owner**: Implementer
-  - **Evidence**: Pending `evidence.md` Provider gateway
+  - **Evidence**: Passed offline; see `evidence.md` Provider gateway; separately authorized G1 execution remains T604
 
-- [ ] T102 [US1] Implement bounded OpenAI Responses streaming, structured output, native calls, usage, retry, and budget normalization
+- [x] T102 [US1] Implement bounded OpenAI Responses streaming, structured output, native calls, usage, retry, and budget normalization
   - **FR**: FR-004, FR-005, FR-032
   - **SC**: SC-001, SC-002, SC-011
   - **Input**: `data-model.md` `ModelCall.request_id/run_id/task_id/session_id/generation/attempt/round/role/provider_profile_hash/model/disclosure_grant_hash/policy_hash/base_revision/candidate_revision/input/tools/structured_output/max_output_tokens/timeout_ms/request_hash`, `ModelEvent.request_id/sequence/type/data/occurred_at`, `ModelResult.request_id/provider/model/provider_response_id/stop_reason/messages/tool_calls/structured_output/usage/latency_ms/started_at/finished_at/content_hash`; model request/event/result contracts; ADR-001/006
@@ -155,9 +155,9 @@ configuration never invoke fixture output.
   - **Tests**: Test-first valid/invalid SSE, strict schemas, tool stops, refusal/incomplete/EOF/flood, pre-/post-transmission retry, usage/latency/priced/unknown cost, and budget fixtures
   - **Acceptance**: Every valid response normalizes; every invalid/unsupported/incomplete case executes zero proposed calls; no ambiguous blind retry or silent provider/model fallback
   - **Owner**: Implementer
-  - **Evidence**: Pending `evidence.md` Provider gateway and contracts
+  - **Evidence**: Passed offline, including ADR-007 continuation; see `evidence.md` Provider gateway and contracts; G1 remains T604
 
-- [ ] T103 [US1] Enforce external disclosure, provider-only credential ownership, and fixed network egress
+- [x] T103 [US1] Enforce external disclosure, provider-only credential ownership, and fixed network egress
   - **FR**: FR-006, FR-007, FR-008, FR-032
   - **SC**: SC-004, SC-009, SC-011
   - **Input**: `data-model.md` `DisclosureGrant.id/operator/provider_origin/brief_allowed/allowed_paths/allowed_data_categories/created_at/expires_at/content_hash`, `ExecutionPolicy.id/version/network/content_hash`; disclosure/policy contracts; ADR-001/006
@@ -166,7 +166,7 @@ configuration never invoke fixture output.
   - **Tests**: Test-first unauthorized path/category/brief, expiry, model-selected host/proxy/redirect, credential headers/arguments/environment/log canaries, and live authorization denial
   - **Acceptance**: Only granted content reaches the exact provider origin; credentials remain model-bound; tools/evaluators have no provider credential/network exception
   - **Owner**: Implementer
-  - **Evidence**: Pending `evidence.md` Disclosure, credential, and network boundaries
+  - **Evidence**: Passed scoped offline tests and boundary inspection; see `evidence.md` Provider gateway; live authorization/call evidence remains T604
 
 ### Native Tool Gateway (#13)
 
@@ -402,19 +402,19 @@ last feature exit gates.
 
 ## Traceability and Verification Matrix
 
-All entries are Pending runtime evidence unless they name issue #29 design validation. Design validation
-never satisfies a runtime measurement.
+Entries distinguish scoped #12 offline evidence from pending live and downstream evidence. Design validation
+never satisfies a runtime measurement; an unrun live gate is never a pass.
 
 | FR | SC | Tasks | Verification | Evidence |
 |---|---|---|---|---|
-| FR-001 | — | T001, T101 | Admission invalid-configuration and pre-side-effect tests | Pending #12 |
-| FR-002 | — | T002, T101, T201 | Public provider composition and fixture-fallback canary | Pending #12/#30 |
-| FR-003 | — | T002, T101 | Capability matrix | Pending #12 |
-| FR-004 | — | T002, T102 | Model schema/stream/stop compatibility | Pending #12 |
-| FR-005 | — | T102 | Usage/latency/cost/retry/timeout budget tests | Pending #12 |
-| FR-006 | — | T002, T103, T201 | Disclosure scope and egress tests | Pending #12/#30 |
-| FR-007 | — | T103, T202, T401 | Credential environment/artifact/canary scans | Pending #12/#30/#34 |
-| FR-008 | — | T103, T401 | Fixed provider and denied tool/evaluator network tests | Pending #12/#34 |
+| FR-001 | — | T001, T101 | Admission invalid-configuration and pre-side-effect tests | Offline passed #12; G1 T604 pending |
+| FR-002 | — | T002, T101, T201 | Public provider composition and fixture-fallback canary | Gateway/no-fallback passed #12; iterative #30 pending |
+| FR-003 | — | T002, T101 | Capability matrix | Offline passed #12 |
+| FR-004 | — | T002, T102 | Model schema/stream/stop compatibility | Offline passed #12, including ADR-007 |
+| FR-005 | — | T102 | Usage/latency/cost/retry/timeout budget tests | Offline passed #12/T603; live T604 pending |
+| FR-006 | — | T002, T103, T201 | Disclosure scope and egress tests | Gateway+adapter passed #12/T602; iterative #30 pending |
+| FR-007 | — | T103, T202, T401 | Credential environment/artifact/canary scans | Scoped adapter canaries passed #12; #30/#34 pending |
+| FR-008 | — | T103, T401 | Fixed provider and denied tool/evaluator network tests | Fixed-origin adapter passed #12; assembled #34 pending |
 | FR-009 | — | T004, T111 | Tool registry/schema invalid dispatch | Pending #13 |
 | FR-010 | — | T111 | Prior policy/audit ordering and bypass tests | Pending #13 |
 | FR-011 | — | T112, T401 | Path/link/Git/race security matrix | Pending #13/#34 |
@@ -438,18 +438,18 @@ never satisfies a runtime measurement.
 | FR-029 | — | T003, T401, T601 | ATK matrix before dogfood and after hardening | Pending #34/#15 |
 | FR-030 | — | T601 | Correlation/redaction/export/failure/replay | Pending #15 |
 | FR-031 | — | T402, T411 | Frozen manifests and reproducible full-case results | Pending #34/#35 |
-| FR-032 | — | T102, T402, T411 | Authorization/price/reservation/exhaustion ledger | Pending #12/#34/#35 |
-| — | SC-001 | T101, T201 | Real multi-round diff and zero fixture fallback | Pending #12/#30 |
-| — | SC-002 | T102, T111, T301 | Compatibility accepted/rejected counts | Pending #12/#13/#31 |
+| FR-032 | — | T102, T402, T411, T604 | Authorization/price/reservation/exhaustion ledger | Offline authorization/budget passed #12; live T604 and #34/#35 pending |
+| — | SC-001 | T101, T201, T604 | Real multi-round diff and zero fixture fallback | No-fallback passed #12; live T604 and iterative #30 pending |
+| — | SC-002 | T102, T111, T301 | Compatibility accepted/rejected counts | Provider compatibility passed #12; #13/#31 pending |
 | — | SC-003 | T111, T112, T113, T401 | Tool policy/process/security measurements | Pending #13/#34 |
-| — | SC-004 | T103, T202, T302, T401, T601 | Canary/network/export scan | Pending #12/#30/#31/#34/#15 |
+| — | SC-004 | T103, T202, T302, T401, T601 | Canary/network/export scan | Scoped adapter canaries passed #12; all later boundaries pending |
 | — | SC-005 | T113, T401 | Approval one-shot/replay counts | Pending #13/#34 |
 | — | SC-006 | T301, T302, T311, T312 | Candidate/evidence lineage replay | Pending #31/#32 |
 | — | SC-007 | T202, T311, T312, T322, T501 | Limits/late/uncertain/delivery recovery | Pending #30/#32/#33/#14 |
 | — | SC-008 | T321, T322, T323 | End-to-end delivery matrix | Pending #33 |
-| — | SC-009 | T103, T113, T401, T402, T601 | Executed adversarial and live-gate evidence before dogfood plus final post-hardening rerun | Pending #12/#13/#34/#15 |
+| — | SC-009 | T103, T113, T401, T402, T601 | Executed adversarial and live-gate evidence before dogfood plus final post-hardening rerun | Scoped #12 offline checks passed; live T604 and later gates pending |
 | — | SC-010 | T402, T411 | Both-repository accounting and independent acceptance | Pending #34/#35 |
-| — | SC-011 | T102, T402, T411 | Live ledger/usage/price reconciliation | Pending #12/#34/#35 |
+| — | SC-011 | T102, T402, T411, T604 | Live ledger/usage/price reconciliation | Offline accounting passed #12; live T604 and #34/#35 pending |
 | — | SC-012 | T202, T501, T601 | Replay and telemetry outcome comparison | Pending #30/#14/#15 |
 
 ## Dependencies and Execution Order
@@ -466,7 +466,8 @@ The normative GitHub issue order is **#29 -> #12 -> #13 -> #30 -> #31 -> #32 -> 
 -> #15**. T102 and T103 can proceed in parallel after T101 only if their actual file write sets remain
 disjoint; otherwise serialize them. T112 and T113 can proceed in parallel after T111 only with disjoint
 files and a shared integration rerun. Documentation T002/T003 are parallel by separate artifact paths.
-No downstream runtime task is started or marked complete by issue #29.
+No downstream runtime task is started or marked complete by issue #29. Issue #38/T604 is the separate live
+acceptance gate under ADR-008; it does not duplicate or silently complete any downstream implementation task.
 
 ### Independent story checkpoints
 
@@ -484,3 +485,9 @@ checks, followed by repair and delivery. Security and dogfood are explicit gates
 Checkpoints and full observability are deliberately implemented after the first dogfood as required by the
 queue, but final feature completion cannot be claimed until their evidence and the complete security rerun
 pass.
+
+## Phase 9: Convergence
+
+- [x] T602 CRITICAL: Enforce disclosure grant and policy inside the concrete OpenAI adapter as well as public gateway composition per FR-006 and Constitution III (missing)
+- [x] T603 Preserve the caller's ModelRequest.attempt plus bounded retry offset in every attempt audit record per FR-005 (partial)
+- [ ] T604 [Issue #38] Execute the separately authorized, budgeted G1 OpenAI smoke through public composition and record provider/model/usage/latency/cost evidence per SC-001 and SC-011; currently UNRUN pending operator authorization and credential (missing)

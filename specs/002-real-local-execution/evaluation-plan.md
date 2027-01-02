@@ -7,7 +7,7 @@
 | Gate | Timing | Inputs | Required outcome |
 |---|---|---|---|
 | G0 Contract validation | #29 and every later change | All versioned schemas/examples, architecture, traceability | Valid examples pass; invalid examples and drift fail; no runtime claim |
-| G1 Provider smoke | #12, separate opt-in | Exact provider/model profile, minimal authorized brief, small explicit budget | Real call through public composition with usage/latency/cost status; no fixture fallback |
+| G1 Provider smoke | #38, separate opt-in after #12 implementation | Exact provider/model profile, minimal authorized brief, small explicit budget | Real call through public composition with usage/latency/cost status; no fixture fallback |
 | G2 Iterative real fixture | #30 | Non-fixture test provider and at least three native tool rounds | Real diff, policy/audit, candidate-pinned review and trajectory replay |
 | G3 Real project checks/repair | #31/#32 | Trusted Rust/Node packs and deliberately failing check | Real diagnostics, parent/child candidates, fresh verification, bounded exhaustion |
 | G4 Delivery/recovery | #33/#14 | Verified candidates, base/destination races, crash points | Exact diff/evidence, separate decisions, no duplicate uncertain side effects |

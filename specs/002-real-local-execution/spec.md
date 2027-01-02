@@ -2,7 +2,7 @@
 
 **Feature Branch**: `spec/002-real-local-execution`
 **Created**: 2027-01-02
-**Status**: Ready for implementation; issue #29 local SDD artifact/tooling evidence passed; required PR CI is reported at the pull request
+**Status**: Issue #29 design and issue #12 offline implementation evidence passed; separately authorized G1 execution is tracked as T604 in issue #38 under ADR-008
 **Input**: GitHub issue #29 and downstream issues #12, #13, #30–#35, #14, and #15
 
 ## Problem
@@ -509,23 +509,24 @@ score and at least one accepted candidate.
   defined now; no live evaluation is run by issue #29.
 - Technical adapter, module, schema, migration, and rollback choices belong to `research.md`, `plan.md`,
   `contracts/`, `architecture.yaml`, and ADRs rather than this behavioral specification.
+- Under ADR-008, issue #12 delivers implementation and offline evidence; the real G1 call is separately
+  accepted by issue #38/T604. This delivery split does not satisfy or remove any final live success criterion.
 
 ## Requirement and evidence map
 
-All implementation evidence below is intentionally pending until its owning issue executes the named
-verification. Specification-issue checks are recorded separately in `evidence.md`; they do not claim
-these future runtime outcomes.
+Entries distinguish executed scoped #12 offline evidence from pending live and downstream verification.
+Specification-issue checks and offline doubles do not claim real-provider or later runtime outcomes.
 
 | ID | Implementation task | Verification artifact or method | Evidence reference |
 |---|---|---|---|
-| FR-001 | T101 | Admission contract and invalid-configuration integration tests | `evidence.md` Provider gateway (pending #12) |
-| FR-002 | T101, T201 | Public-composition real/failed-provider tests and fixture-invocation canary | `evidence.md` Provider gateway and iterative loop (pending #12/#30) |
-| FR-003 | T101 | Capability matrix and pre-execution rejection tests | `evidence.md` Provider gateway (pending #12) |
-| FR-004 | T101, T102 | Versioned schema, stream, structured-output, and tool-stop fixtures | `evidence.md` Provider contracts (pending #12) |
-| FR-005 | T102 | Usage/latency/cost metadata, timeout/retry, and budget tests | `evidence.md` Provider gateway (pending #12) |
-| FR-006 | T103, T201 | Disclosure-grant schemas and unauthorized-content egress tests | `evidence.md` Disclosure boundary (pending #12/#30) |
-| FR-007 | T103, T202, T401 | Credential-canary environment/artifact/adversarial scans | `evidence.md` Credential isolation (pending #12/#13/#34) |
-| FR-008 | T103, T202, T401 | Provider-only egress, denied redirect/proxy, and tool/evaluator network tests | `evidence.md` Network policy (pending #12/#13/#34) |
+| FR-001 | T101 | Admission contract and invalid-configuration integration tests | `evidence.md` Provider gateway (offline #12 passed; live T604 pending) |
+| FR-002 | T101, T201 | Public-composition real/failed-provider tests and fixture-invocation canary | `evidence.md` Provider gateway and iterative loop (offline/no-fallback #12 passed; #30 pending) |
+| FR-003 | T101 | Capability matrix and pre-execution rejection tests | `evidence.md` Provider gateway (offline #12 passed) |
+| FR-004 | T101, T102 | Versioned schema, stream, structured-output, and tool-stop fixtures | `evidence.md` Provider contracts (offline #12 and ADR-007 passed) |
+| FR-005 | T102, T603 | Usage/latency/cost metadata, timeout/retry, and budget tests | `evidence.md` Provider gateway (offline #12 passed; live T604 pending) |
+| FR-006 | T103, T201, T602 | Disclosure-grant schemas and unauthorized-content egress tests | `evidence.md` Disclosure boundary (gateway+adapter #12 passed; #30 pending) |
+| FR-007 | T103, T202, T401 | Credential-canary environment/artifact/adversarial scans | `evidence.md` Credential isolation (scoped #12 passed; #30/#34 pending) |
+| FR-008 | T103, T202, T401 | Provider-only egress, denied redirect/proxy, and tool/evaluator network tests | `evidence.md` Network policy (fixed-origin #12 passed; #13/#34 pending) |
 | FR-009 | T111 | Tool registry/schema compatibility and invalid-dispatch fixtures | `evidence.md` Native tools (pending #13) |
 | FR-010 | T111 | Per-call policy/audit tests and bypass attempts | `evidence.md` Native tools (pending #13) |
 | FR-011 | T112 | Canonical path, link, `.git`, filename, and race fixtures | `evidence.md` Filesystem and Git policy (pending #13/#34) |
@@ -549,16 +550,16 @@ these future runtime outcomes.
 | FR-029 | T401, T601 | Scoped deterministic offline matrix before dogfood and complete post-hardening rerun | `evidence.md` Adversarial acceptance (pending #34/#15) |
 | FR-030 | T601 | Correlation, replay, redaction, retention/export, telemetry-failure tests | `evidence.md` Observability (pending #15) |
 | FR-031 | T402, T411 | Predeclared dogfood manifests, reproducible score replay, maintainer review | `evidence.md` Dogfooding (pending #35) |
-| FR-032 | T402, T411 | Authorization denial, aggregate/per-run budget, unpriced-profile, no-spend CI tests | `evidence.md` Live evaluation budgets (pending #34/#35) |
-| SC-001 | T101, T201 | Opt-in real-provider multi-round scenario and fixture-fallback canary | `evidence.md` SC-001 (pending #12/#30) |
-| SC-002 | T102, T111 | Compatibility acceptance/rejection counts | `evidence.md` SC-002 (pending #12/#13) |
+| FR-032 | T102, T402, T411, T604 | Authorization denial, aggregate/per-run budget, unpriced-profile, no-spend CI tests | `evidence.md` Live evaluation budgets (offline #12 passed; T604 and #34/#35 pending) |
+| SC-001 | T101, T201, T604 | Opt-in real-provider multi-round scenario and fixture-fallback canary | `evidence.md` SC-001 (no-fallback #12 passed; live T604 and #30 pending) |
+| SC-002 | T102, T111 | Compatibility acceptance/rejection counts | `evidence.md` SC-002 (provider #12 passed; #13 pending) |
 | SC-003 | T111–T113, T401 | Native-tool policy and lifetime security matrix | `evidence.md` SC-003 (pending #13/#34) |
-| SC-004 | T103, T202, T302, T401 | Cross-boundary credential-canary and network-attempt scan | `evidence.md` SC-004 (pending #12/#30/#31/#34) |
+| SC-004 | T103, T202, T302, T401 | Cross-boundary credential-canary and network-attempt scan | `evidence.md` SC-004 (scoped #12 passed; later boundaries pending) |
 | SC-005 | T113, T401 | Approval grant one-shot/replay matrix | `evidence.md` SC-005 (pending #13/#34) |
 | SC-006 | T302, T311, T312 | Candidate-lineage and fresh-verification replay | `evidence.md` SC-006 (pending #31/#32) |
 | SC-007 | T202, T312, T501 | Budget exhaustion, late-result, and uncertain-recovery matrix | `evidence.md` SC-007 (pending #30/#32/#14) |
 | SC-008 | T321–T323 | End-to-end inspection/accept/reject delivery matrix | `evidence.md` SC-008 (pending #33) |
 | SC-009 | T401, T601 | Executed scoped adversarial checklist before dogfood and complete post-hardening matrix | `evidence.md` SC-009 (pending #34/#15) |
 | SC-010 | T411 | Both-repository dogfood report and independent accepted candidate | `evidence.md` SC-010 (pending #35) |
-| SC-011 | T402, T411 | Live authorization/budget ledger and usage/cost reconciliation | `evidence.md` SC-011 (pending #34/#35) |
+| SC-011 | T102, T402, T411, T604 | Live authorization/budget ledger and usage/cost reconciliation | `evidence.md` SC-011 (offline #12 passed; live T604 and #34/#35 pending) |
 | SC-012 | T501, T601 | Replay and telemetry-disabled/failure comparison | `evidence.md` SC-012 (pending #14/#15) |

@@ -50,8 +50,10 @@ review and lock every transitive package and license before enabling the provide
 - **Decision**: Introduce `model-request.v1`, `model-event.v1`, and `model-result.v1`. Canonical requests
   carry role, identities, round, authorized content, tool definitions, structured schema, policy and
   disclosure hashes. Events are transient ordered input; results contain only completed text/structured
-  output/tool calls and usage metadata. Persist normalized/redacted trajectories, not raw wire responses,
-  headers, credentials, or hidden provider reasoning.
+  output/tool calls and usage metadata. ADR-007 adds optional canonical continuation identities so a
+  continued OpenAI round contains native function calls and matching outputs rather than untyped text.
+  Persist normalized/redacted trajectories, not raw wire responses, headers, credentials, or hidden
+  provider reasoning.
 - **Rationale**: Provider streaming must not become an execution side channel. The harness needs one
   deterministic state machine across providers and test doubles.
 - **Alternatives considered**: Executing completed argument deltas before the final tool-use result was

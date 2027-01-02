@@ -31,16 +31,42 @@
         "properties": {
           "role": {"enum": ["system", "user", "assistant", "tool"]},
           "content": {"type": "string", "maxLength": 262144},
+          "tool_call_id": {"type": "string", "minLength": 1, "maxLength": 200},
+          "tool_calls": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["call_id", "name", "arguments"],
+              "properties": {
+                "call_id": {"type": "string", "minLength": 1},
+                "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+                "arguments": {"type": "object"}
+              }
+            }
+          },
           "source": {
             "type": "object",
             "additionalProperties": false,
             "required": ["kind", "path"],
             "properties": {
-              "kind": {"enum": ["operator_instruction", "brief", "repository", "tool_result", "reviewer_feedback"]},
+              "kind": {"enum": ["operator_instruction", "brief", "repository", "tool_result", "reviewer_feedback", "model_output"]},
               "path": {"type": ["string", "null"], "maxLength": 512}
             }
           }
-        }
+        },
+        "allOf": [
+          {
+            "if": {"properties": {"role": {"const": "tool"}}, "required": ["role"]},
+            "then": {"required": ["tool_call_id"]},
+            "else": {"not": {"required": ["tool_call_id"]}}
+          },
+          {
+            "if": {"properties": {"role": {"const": "assistant"}}, "required": ["role"]},
+            "else": {"not": {"required": ["tool_calls"]}}
+          }
+        ]
       }
     },
     "tools": {
@@ -93,12 +119,38 @@
     "max_output_tokens": 4096,
     "timeout_ms": 30000,
     "request_hash": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+  }, {
+    "schema_version": "1.0",
+    "request_id": "model-request-continuation-002",
+    "run_id": "run-001",
+    "task_id": "task-worker",
+    "session_id": "session-worker",
+    "generation": 1,
+    "attempt": 1,
+    "round": 2,
+    "role": "worker",
+    "provider_profile_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "model": "operator-pinned-exact-model-id",
+    "disclosure_grant_hash": "2222222222222222222222222222222222222222222222222222222222222222",
+    "policy_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+    "base_revision": "0123456789abcdef0123456789abcdef01234567",
+    "candidate_revision": null,
+    "input": [
+      {"role": "user", "content": "Fix the declared test.", "source": {"kind": "brief", "path": null}},
+      {"role": "assistant", "content": "", "tool_calls": [{"call_id": "call-001", "name": "read", "arguments": {"path": "src/lib.rs"}}], "source": {"kind": "model_output", "path": null}},
+      {"role": "tool", "content": "file contents", "tool_call_id": "call-001", "source": {"kind": "tool_result", "path": "src/lib.rs"}}
+    ],
+    "tools": [{"name": "read", "contract_version": "1.0", "input_schema": {"type": "object", "additionalProperties": false, "required": ["path"], "properties": {"path": {"type": "string"}}}}],
+    "structured_output": null,
+    "max_output_tokens": 4096,
+    "timeout_ms": 30000,
+    "request_hash": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
   }],
   "x-sintera": {
     "contractVersion": "1.0",
     "producer": "Sintera Model Gateway",
     "consumers": ["Sintera provider adapters", "Sintera model audit", "Sintera checkpoint recovery"],
-    "compatibility": "Exact 1.0 and unknown-field rejection are required. Provider adapters translate but do not add ambient content, credentials, endpoints, or capabilities.",
+    "compatibility": "Exact 1.0 and unknown-field rejection are required. Optional tool_call_id/tool_calls are the additive ADR-007 continuation shape; omitted fields preserve prior canonical bytes. Provider adapters translate but do not add ambient content, credentials, endpoints, or capabilities.",
     "hashRule": "request_hash is SHA-256 over RFC 8785 canonical JSON excluding request_hash. The same hash binds events, results, budgets, approvals where relevant, and checkpoints.",
     "invalidExamples": [{"schema_version": "2.0", "request_id": "model-request-002"}]
   }

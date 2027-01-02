@@ -201,6 +201,39 @@ fn execute_requires_wait_and_run_completes_with_candidate_pinned_evidence() {
 }
 
 #[test]
+fn real_provider_without_configuration_never_falls_back_to_the_fixture() {
+    let fixture = Fixture::new();
+    for extra_arguments in [
+        vec!["--provider", "openai"],
+        vec![
+            "--provider",
+            "openai",
+            "--config",
+            "/missing/run-configuration.json",
+        ],
+        vec!["--provider", "deterministic"],
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_sintera"))
+            .arg("run")
+            .arg("--repository")
+            .arg(&fixture.repository)
+            .args(["--brief", "Real execution", "--wait"])
+            .args(extra_arguments)
+            .output()
+            .unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(3),
+            "stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(String::from_utf8_lossy(&output.stderr).contains("provider_not_configured"));
+        assert!(!fixture.repository.join(".sintera").exists());
+        assert_eq!(fixture.git_output(&["status", "--porcelain"]), "");
+    }
+}
+
+#[test]
 fn credential_bearing_repository_path_is_not_persisted_or_logged() {
     let fixture = Fixture::new();
     let repository = fixture.root.join(CANARY);
