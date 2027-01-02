@@ -76,10 +76,9 @@ cargo test -p sintera-api --test real_provider \
 Expected: one real OpenAI Responses call through public API composition with provider, exact model,
 usage, latency, and priced cost metadata. Missing inputs leave G1 explicitly unrun. Live acceptance is
 tracked separately in issue #38 (T604, ADR-008); an offline-only #12 delivery must not claim this evidence.
-The existing
-`sintera run --provider openai --config ...` selection validates composition but deliberately returns
-an explicit issue-#30 boundary before any provider call; the iterative real run is not implemented by
-#12 and never falls back to the deterministic fixture.
+The existing `sintera run --provider openai --config ...` selection uses this same composition. Issue #30
+connects it to the iterative runner without adding any deterministic-provider fallback; trusted evaluator
+finalization remains issue #31 and is never represented as a successful completed run.
 
 ## Issue #13: offline native tools, policy, process, and approval fixtures
 
@@ -98,9 +97,31 @@ they require no provider credential, MCP server, external network, or live spend
 
 Command v1 deliberately supports only operator-configured executable/fixed arguments and an empty
 model-supplied `arguments` object. Dynamic JSON-to-argv mapping is denied until separately reviewed.
-`MemoryAudit` is an offline fixture sink; real iterative composition must provide the control-plane
-append-only event sink in #30. Durable crash/restart checkpoints and the assembled ATK verdict remain
-#14/#34 rather than being inferred from these scoped tests.
+`MemoryAudit` is an offline fixture sink. Issue #30 real iterative composition supplies a separate durable
+control-plane `AuditSink` using the same run event store. Durable crash/restart checkpoints and the assembled
+ATK verdict remain #14/#34 rather than being inferred from these scoped tests.
+
+## Issue #30: offline iterative planner/worker/reviewer execution
+
+Run the non-fixture scripted provider integration suite:
+
+```bash
+cargo test -p sintera-runner --test iterative --locked
+```
+
+The seven ordinary offline cases cover a real three-worker-tool-round Git diff plus planner/reviewer rounds,
+durable scheduler/lease/event replay, candidate-pinned independent review, worker path denial, repository and
+model prompt-injection labels, explicit provider failure without fixture fallback, round/context/token/time/
+no-progress/cancellation stops, redacted canonical model/tool results, and immutable failed/cancelled partial
+EvidenceBundle 2.0. No case contacts OpenAI or requires a credential.
+
+Successful execution returns `Run.verifying` with trajectory v2 files, `patch.diff`, a candidate record, and a
+review bound to that exact revision. Pre-candidate planner/worker trajectories retain a nullable candidate;
+the reviewer trajectory contains the resulting candidate. The runner never fabricates trusted checks or a
+completed EvidenceBundle. `sintera run --provider openai` therefore stops with an explicit #31 finalization
+boundary after preserving a successful iterative candidate; callers needing the scoped result directly use
+`execute_real_iterative`. Failed and cancelled execution writes read-only `partial-evidence.json` and embeds
+the identical value/hash in the terminal run event.
 
 ## Future live dogfooding (#35)
 

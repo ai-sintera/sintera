@@ -3,7 +3,7 @@
 **Input**: Design documents from `specs/002-real-local-execution/`
 **Prerequisites**: `spec.md`, `research.md`, `architecture.yaml`, `data-model.md`, `contracts/`, `plan.md`,
 `threat-model.md`, `evaluation-plan.md`
-**Status**: T001–T009 specification, T101–T103/T602–T603, and T111–T113/T605 native-tool offline implementation evidence passed; T604 live acceptance is separately tracked in issue #38 under ADR-008; all later runtime tasks are pending
+**Status**: T001–T009 specification, T101–T103/T602–T603, T111–T113/T605 native-tool, and T201–T202 iterative-loop offline implementation evidence passed; T604 live acceptance is separately tracked in issue #38 under ADR-008; all later runtime tasks are pending
 
 ## Format
 
@@ -205,27 +205,27 @@ configuration never invoke fixture output.
 
 ### Iterative Loop and Trusted Real Evaluation (#30/#31)
 
-- [ ] T201 [US1] Replace one-shot fixture flow with iterative planner/worker/reviewer model/tool rounds
+- [x] T201 [US1] Replace one-shot fixture flow with iterative planner/worker/reviewer model/tool rounds
   - **FR**: FR-002, FR-006, FR-014, FR-015
   - **SC**: SC-001, SC-004
   - **Input**: `data-model.md` `ModelCall.round/role`, `ToolCall.candidate_revision`, `Trajectory.rounds`; ADR-001/002; real model/tool contracts
-  - **Paths**: `crates/harnesses/`, `crates/runner/`, `crates/coordinator/`, `tests/`
+  - **Paths**: `crates/harnesses/`, `crates/runner/`, `crates/coordinator/`, `crates/api/`, `tests/`
   - **Depends on**: T102, T103, T112, T113
   - **Tests**: Failing non-fixture task requiring at least three tool rounds; repository/tool/reviewer injection, no hardcoded fixture output/fallback, worker mutation routing, distinct candidate review
   - **Acceptance**: Real context produces a nonempty real diff through Tool Gateway; review and verification pin the exact resulting candidate and all MVP fixture suites remain valid
   - **Owner**: Implementer
-  - **Evidence**: Pending `evidence.md` Iterative loop
+  - **Evidence**: Passed scoped offline; see `evidence.md` Iterative loop
 
-- [ ] T202 [US1] Add iterative stop limits, redacted trajectory v2, and durable partial execution evidence
+- [x] T202 [US1] Add iterative stop limits, redacted trajectory v2, and durable partial execution evidence
   - **FR**: FR-007, FR-016, FR-028
   - **SC**: SC-004, SC-007, SC-012
   - **Input**: `data-model.md` `RealRunConfiguration.budgets`, `Trajectory.id/run_id/task_id/session_id/generation/attempt/provider/model/role/harness/base_revision/candidate_revision/started_at/ended_at/rounds/artifacts/redactions/content_hash`, `EvidenceBundle.id/run_id/base_revision/current_candidate/terminal_state/configuration_hash/provider_profile_hash/policy_hash/disclosure_grant_hash/candidates/checks/reviews/repair_decisions/trajectories/model_usage/recovery_events/artifacts/known_limitations/created_at/content_hash`; trajectory/evidence contracts
-  - **Paths**: `crates/harnesses/`, `crates/runner/`, `crates/evaluator/`, `tests/`
+  - **Paths**: `crates/harnesses/`, `crates/runner/`, `crates/evaluator/`, `crates/model-gateway/`, `tests/`
   - **Depends on**: T201
   - **Tests**: Test-first context/round/call/token/time/cost stops, cancellation, redaction/canary, pre-candidate nullable identity, ordered round replay, partial evidence
   - **Acceptance**: Every limit stops new work with stable reason and bounded evidence; trajectory v2 replay retains model/tool/candidate identity without secrets
   - **Owner**: Implementer
-  - **Evidence**: Pending `evidence.md` Iterative limits and trajectory
+  - **Evidence**: Passed scoped offline; see `evidence.md` Iterative limits and trajectory
 
 - [ ] T301 [US1] Implement trusted evaluator pack v2 selection and real Rust/Node pack fixtures
   - **FR**: FR-017, FR-018
@@ -408,21 +408,21 @@ never satisfies a runtime measurement; an unrun live gate is never a pass.
 | FR | SC | Tasks | Verification | Evidence |
 |---|---|---|---|---|
 | FR-001 | — | T001, T101 | Admission invalid-configuration and pre-side-effect tests | Offline passed #12; G1 T604 pending |
-| FR-002 | — | T002, T101, T201 | Public provider composition and fixture-fallback canary | Gateway/no-fallback passed #12; iterative #30 pending |
+| FR-002 | — | T002, T101, T201 | Public provider composition and fixture-fallback canary | Gateway/no-fallback passed #12; iterative #30 passed offline |
 | FR-003 | — | T002, T101 | Capability matrix | Offline passed #12 |
 | FR-004 | — | T002, T102 | Model schema/stream/stop compatibility | Offline passed #12, including ADR-007 |
 | FR-005 | — | T102 | Usage/latency/cost/retry/timeout budget tests | Offline passed #12/T603; live T604 pending |
-| FR-006 | — | T002, T103, T201 | Disclosure scope and egress tests | Gateway+adapter passed #12/T602; iterative #30 pending |
-| FR-007 | — | T103, T202, T401 | Credential environment/artifact/canary scans | Scoped adapter canaries passed #12; #30/#34 pending |
+| FR-006 | — | T002, T103, T201 | Disclosure scope and egress tests | Gateway+adapter passed #12/T602; iterative #30 passed offline |
+| FR-007 | — | T103, T202, T401 | Credential environment/artifact/canary scans | Scoped adapter canaries passed #12; iterative #30 passed offline; assembled #34 pending |
 | FR-008 | — | T103, T401 | Fixed provider and denied tool/evaluator network tests | Fixed-origin #12 and native-tool denial #13 passed; evaluator/assembled #31/#34 pending |
 | FR-009 | — | T004, T111 | Tool registry/schema invalid dispatch | Offline #13 passed |
 | FR-010 | — | T111 | Prior policy/audit ordering and bypass tests | Offline #13 passed |
 | FR-011 | — | T112, T401 | Path/link/Git/race security matrix | Scoped #13 passed; assembled #34 pending |
 | FR-012 | — | T112, T401 | Command/env/output/process lifetime matrix | Scoped #13 passed; assembled #34 pending |
 | FR-013 | — | T003, T113, T401 | One-shot approval matrix | Scoped #13 passed; assembled #34 pending |
-| FR-014 | — | T201 | Non-fixture multi-round real-context execution | Pending #30 |
-| FR-015 | — | T201 | Tool-only mutation and candidate-pinned distinct review | Pending #30 |
-| FR-016 | — | T202 | Round/context/token/time/cost stop matrix | Pending #30 |
+| FR-014 | — | T201 | Non-fixture multi-round real-context execution | Offline #30 passed |
+| FR-015 | — | T201 | Tool-only mutation and candidate-pinned distinct review | Offline #30 passed |
+| FR-016 | — | T202 | Round/context/token/time/cost stop matrix | Offline #30 passed |
 | FR-017 | — | T301 | Trusted pack/source/command selection and substitution | Pending #31 |
 | FR-018 | — | T301 | Real Rust/Node checks and explicit fixture mode | Pending #31 |
 | FR-019 | — | T302, T401 | Evaluator isolation and failure tests | Pending #31/#34 |
@@ -434,23 +434,23 @@ never satisfies a runtime measurement; an unrun live gate is never a pass.
 | FR-025 | — | T322 | Delivery idempotency/conflict and Run.completed matrix | Pending #33 |
 | FR-026 | — | T322 | Base/destination race and atomic local-only materialization | Pending #33 |
 | FR-027 | — | T323 | Retention and disposable-only cleanup | Pending #33 |
-| FR-028 | — | T202, T312, T501 | Checkpoint crash/corruption/uncertainty/replay | Pending #14 |
+| FR-028 | — | T202, T312, T501 | Checkpoint crash/corruption/uncertainty/replay | Partial execution evidence #30 passed; full checkpoints #14 pending |
 | FR-029 | — | T003, T401, T601 | ATK matrix before dogfood and after hardening | Pending #34/#15 |
 | FR-030 | — | T601 | Correlation/redaction/export/failure/replay | Pending #15 |
 | FR-031 | — | T402, T411 | Frozen manifests and reproducible full-case results | Pending #34/#35 |
 | FR-032 | — | T102, T402, T411, T604 | Authorization/price/reservation/exhaustion ledger | Offline authorization/budget passed #12; live T604 and #34/#35 pending |
-| — | SC-001 | T101, T201, T604 | Real multi-round diff and zero fixture fallback | No-fallback passed #12; live T604 and iterative #30 pending |
+| — | SC-001 | T101, T201, T604 | Real multi-round diff and zero fixture fallback | No-fallback #12 and offline iterative #30 passed; live T604 pending |
 | — | SC-002 | T102, T111, T301 | Compatibility accepted/rejected counts | Provider #12 and native tools #13 passed; evaluator #31 pending |
 | — | SC-003 | T111, T112, T113, T401 | Tool policy/process/security measurements | Scoped #13 passed; assembled #34 pending |
-| — | SC-004 | T103, T202, T302, T401, T601 | Canary/network/export scan | Scoped adapter #12 and native tools #13 passed; later boundaries pending |
+| — | SC-004 | T103, T202, T302, T401, T601 | Canary/network/export scan | Scoped adapter #12, native tools #13, and iterative #30 passed; evaluator/assembled/observability boundaries pending |
 | — | SC-005 | T113, T401 | Approval one-shot/replay counts | Scoped #13 passed; assembled #34 pending |
 | — | SC-006 | T301, T302, T311, T312 | Candidate/evidence lineage replay | Pending #31/#32 |
-| — | SC-007 | T202, T311, T312, T322, T501 | Limits/late/uncertain/delivery recovery | Pending #30/#32/#33/#14 |
+| — | SC-007 | T202, T311, T312, T322, T501 | Limits/late/uncertain/delivery recovery | Iterative limits #30 passed; repair/delivery/recovery #32/#33/#14 pending |
 | — | SC-008 | T321, T322, T323 | End-to-end delivery matrix | Pending #33 |
 | — | SC-009 | T103, T113, T401, T402, T601 | Executed adversarial and live-gate evidence before dogfood plus final post-hardening rerun | Scoped #12/#13 offline checks passed; live T604 and later gates pending |
 | — | SC-010 | T402, T411 | Both-repository accounting and independent acceptance | Pending #34/#35 |
 | — | SC-011 | T102, T402, T411, T604 | Live ledger/usage/price reconciliation | Offline accounting passed #12; live T604 and #34/#35 pending |
-| — | SC-012 | T202, T501, T601 | Replay and telemetry outcome comparison | Pending #30/#14/#15 |
+| — | SC-012 | T202, T501, T601 | Replay and telemetry outcome comparison | Trajectory replay #30 passed; checkpoints/telemetry #14/#15 pending |
 
 ## Dependencies and Execution Order
 

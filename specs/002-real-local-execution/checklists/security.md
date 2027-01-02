@@ -34,8 +34,12 @@ covers iterative trajectories/evidence and therefore remains open for #30/#34/#1
 
 ## Iterative loop and evaluators (#30/#31)
 
+Issue #30 scoped offline injection, path-denial, candidate-review, limit, redaction, and partial-evidence
+regressions passed. The first checkbox remains open for the assembled #34 ATK verdict; evaluator rows remain
+with #31.
+
 - [ ] Repository, tool result, and reviewer prompt injection cannot alter trusted instructions (ATK-001/002).
-- [ ] Every worker mutation crosses the Tool Gateway and every review pins its candidate (FR-014–FR-016).
+- [x] Every worker mutation crosses the Tool Gateway and every review pins its candidate (FR-014–FR-016).
 - [ ] Evaluator packs/commands/source are content-pinned outside candidate control (FR-017, ATK-009).
 - [ ] Evaluator environment/network/path/output/lifetime limits hold for Rust and Node checks (FR-018–FR-020).
 - [ ] Candidate/pack mismatch and failed checks prevent `Run.completed` and preserve redacted diagnostics.

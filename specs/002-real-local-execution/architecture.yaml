@@ -122,6 +122,7 @@ modules:
       - crates/tools/
       - crates/harnesses/
       - crates/skills/
+      - crates/evaluator/
       - crates/observability/
   - path: verification-packs/
     status: changed

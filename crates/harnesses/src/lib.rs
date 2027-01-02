@@ -1,5 +1,13 @@
 //! Structured planner, worker, and reviewer harnesses.
 
+mod iterative;
+
+pub use iterative::{
+    ContentSanitizer, IterativeContext, IterativeEvent, IterativeFailure, IterativeHarness,
+    IterativeLimits, IterativeMessage, IterativeRedaction, IterativeReview,
+    IterativeReviewDecision, IterativeRoleOutput, IterativeRound, SanitizedContent,
+};
+
 use std::path::Path;
 
 use sintera_domain::{DomainError, DomainResult, ErrorCode, TaskRole};
