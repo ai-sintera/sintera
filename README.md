@@ -187,6 +187,13 @@ terminal event, and returns `completed` only after full replay passes. Failed ch
 `failed` evidence and return nonzero. Validate actual output independently with
 `scripts/validate_local_execution.py` and `scripts/validate_verification.py`.
 
+The explicitly selected `--provider openai --config <run-configuration.json>` path uses the iterative
+planner/worker/reviewer runner and native Tool Gateway without deterministic-provider fallback. Its scoped
+issue-#30 result preserves a real candidate, redacted trajectory v2, and candidate-pinned review in
+`verifying`; trusted real evaluator packs and successful terminal finalization remain issue #31, so the CLI
+reports that boundary rather than claiming a completed run. Offline multi-round, limit, injection, redaction,
+and no-fallback acceptance is available with `cargo test -p sintera-runner --test iterative --locked`.
+
 For an existing experiment in the current repository's `.sintera/sintera.db`, the decision commands are:
 
 ```bash

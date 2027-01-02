@@ -134,6 +134,22 @@ Every implementation issue begins with contract/failing tests and updates only i
 checklists, task state, and executed evidence. Later issues cannot silently redefine earlier contracts;
 changes require classification, ADR/compatibility note, task recalculation, and repeated affected gates.
 
+### Issue #30 implementation clarification
+
+T201/T202 retain the legacy one-shot provider only for explicitly selected MVP fixture commands. Real
+OpenAI composition enters a separate iterative runner: the planner and reviewer receive read-only native
+tools, the worker receives the policy-controlled registry, and only successful native mutation results
+supply paths for the trusted runner's candidate commit. Role-local ordered rounds share the existing
+Model Gateway provider-call/token/time/cost budgets plus explicit run-wide round/context/no-progress
+limits. Tool calls use contract 1.0 and the run's durable audit sink.
+
+The runner writes only redacted trajectory v2, candidate-proposed/verifying references, and failed or
+cancelled EvidenceBundle 2.0 partial execution evidence. It never fabricates passed checks or a completed
+run. Trusted checks, successful terminal EvidenceBundle 2.0, repair, and durable restart checkpoints stay
+in #31, #32, and #14. The evaluator crate owns the v2 evidence value/writer; the runner may import those
+types without gaining verification decision authority. A scoped scripted ModelProvider exercises this
+public runner offline; no live call or deterministic-provider fallback is part of acceptance.
+
 ## Compatibility and Migration
 
 - MVP `run.v1`, `events.v1`, provider v1, trajectory v1, evaluator pack v1, evidence v1, CLI v1, and HTTP

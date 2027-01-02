@@ -10,3 +10,6 @@ repository.workspace = true
 [dependencies]
 sintera-domain = { path = "../domain", version = "0.1.0" }
 sintera-providers = { path = "../providers", version = "0.1.0" }
+sintera-model-gateway = { path = "../model-gateway", version = "0.1.0" }
+sintera-tools = { path = "../tools", version = "0.1.0" }
+serde_json = "=1.0.157"

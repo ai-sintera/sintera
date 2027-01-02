@@ -179,6 +179,12 @@ impl ModelGateway {
         &self.budget
     }
 
+    /// Remaining admitted wall-clock budget, including work done before the iterative runner started.
+    pub fn remaining_time_budget(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(self.configuration.budgets.max_elapsed_seconds)
+            .saturating_sub(self.run_started.elapsed())
+    }
+
     pub fn call(&mut self, request: ModelRequest) -> GatewayResult<ModelResult> {
         self.call_with_events(request, |_| {})
     }

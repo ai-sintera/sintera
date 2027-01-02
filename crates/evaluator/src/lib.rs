@@ -3,6 +3,7 @@
 mod artifacts;
 mod fixture_check;
 mod model;
+mod real;
 mod skill;
 
 use std::fs::{self, OpenOptions};
@@ -20,6 +21,11 @@ use sintera_storage::{StorageError, Store};
 pub use model::{
     ArtifactHash, CheckRecord, CheckStatus, EvaluationReport, EvaluatorIdentity, EvidenceBundle,
     RecoveryEvent, ReviewDecision, ReviewRecord, VerificationRequest,
+};
+pub use real::{
+    CandidateRecordV2, CandidateVerificationState, CheckReferenceV2, CheckStatusV2,
+    EvidenceBundleV2, EvidenceUsageStatus, EvidenceUsageV2, PartialEvidenceRequest,
+    RepairDecisionReferenceV2, ReviewRecordV2, TrajectoryReferenceV2, prepare_partial_evidence,
 };
 pub use skill::{SkillEvaluationRequest, evaluate_skill};
 

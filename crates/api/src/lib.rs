@@ -6,7 +6,10 @@ use std::path::PathBuf;
 use sintera_coordinator::{Coordinator, Finalization, VerificationRequest};
 use sintera_domain::{DomainError, ErrorCode, OffsetDateTime};
 pub use sintera_domain::{RunState, SkillManifest};
-use sintera_runner::{ExecutionOutcome, LocalExecutionConfig, Redactor, execute_deterministic};
+use sintera_runner::{
+    ExecutionOutcome, IterativeExecutionConfig, IterativeExecutionOutcome, LocalExecutionConfig,
+    Redactor, execute_deterministic, execute_iterative,
+};
 
 mod native_tools;
 mod real_provider;
@@ -72,6 +75,7 @@ impl ApiError {
         use sintera_model_gateway::ErrorCode as ModelErrorCode;
         let code = match error.code() {
             ModelErrorCode::Timeout
+            | ModelErrorCode::Cancelled
             | ModelErrorCode::BudgetExhausted
             | ModelErrorCode::RecoveryUnresolved
             | ModelErrorCode::ExecutionFailed => ErrorCode::ExecutionFailed,
@@ -110,6 +114,35 @@ pub fn execute(request: ExecuteLocalRequest) -> Result<ExecutionOutcome, ApiErro
     .map_err(Into::into)
 }
 
+/// Execute the real planner/worker/reviewer loop through explicit OpenAI composition. The returned
+/// candidate is still `verifying`: trusted evaluator packs and terminal success evidence land in #31.
+pub fn execute_real_iterative(
+    repository: PathBuf,
+    brief: String,
+    documents: &RealProviderDocuments,
+) -> Result<IterativeExecutionOutcome, ApiError> {
+    if brief.trim().is_empty() {
+        return Err(ApiError {
+            code: ErrorCode::ContractValidationFailed,
+            message: "real execution brief must be nonempty".to_owned(),
+        });
+    }
+    let redactor = Redactor::from_approved_environment()?;
+    let mut gateway = compose_real_model_gateway(documents).map_err(ApiError::from_model)?;
+    execute_iterative(
+        IterativeExecutionConfig::new(
+            repository,
+            brief,
+            documents.configuration.clone(),
+            documents.disclosure_grant.clone(),
+            documents.execution_policy.clone(),
+        )
+        .with_redactor(redactor),
+        &mut gateway,
+    )
+    .map_err(ApiError::from_model)
+}
+
 /// Run the deterministic local path through independent verification.
 /// T030 has no background worker service, so both wait and non-wait invocation complete synchronously.
 pub fn run(request: ExecuteLocalRequest) -> Result<RunLocalOutcome, ApiError> {
@@ -121,10 +154,19 @@ pub fn run(request: ExecuteLocalRequest) -> Result<RunLocalOutcome, ApiError> {
     }
     if let ProviderSelection::OpenAi { configuration } = &request.provider {
         let documents = RealProviderDocuments::load(configuration).map_err(ApiError::from_model)?;
-        let _gateway = compose_real_model_gateway(&documents).map_err(ApiError::from_model)?;
+        let execution = execute_real_iterative(request.repository, request.brief, &documents)?;
+        let candidate = execution.run.candidate_revision.clone().unwrap_or_default();
+        let artifact_root = execution
+            .artifact_paths
+            .first()
+            .and_then(|path| path.parent())
+            .map(|path| path.display().to_string())
+            .unwrap_or_else(|| "the run artifact directory".to_owned());
         return Err(ApiError {
             code: ErrorCode::ExecutionFailed,
-            message: "execution_failed: real iterative execution is owned by issue #30; no provider call or fixture fallback occurred".to_owned(),
+            message: format!(
+                "execution_failed: iterative candidate {candidate} and independent review are preserved in {artifact_root}; trusted evaluator finalization remains issue #31"
+            ),
         });
     }
     let execution = execute(ExecuteLocalRequest {

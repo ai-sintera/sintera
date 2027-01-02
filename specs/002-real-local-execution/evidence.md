@@ -173,8 +173,8 @@ not a pass. Completed MVP evidence remains exclusively in `specs/001-mvp/evidenc
 
 ## Disclosure, credential, and network boundaries (issue #12)
 
-Executed scoped results are recorded above; later iterative/evaluator/adversarial and observability evidence
-remains pending #30/#31/#34/#15.
+Executed scoped #12 results are recorded above. Iterative #30 results are now recorded below; evaluator,
+assembled adversarial, and observability evidence remains pending #31/#34/#15.
 
 ## Native tools (issue #13; scoped offline implementation pass)
 
@@ -265,10 +265,98 @@ remains pending #30/#31/#34/#15.
   run by #13; ordinary tests leave it ignored and no provider spend occurred.
 
 
-## Iterative loop and limits (pending #30)
+## Iterative loop and limits (issue #30; scoped offline implementation pass)
 
-Pending FR-014–FR-016 multi-round real diff, no-fallback, untrusted-context, candidate review, stop limits,
-trajectory v2, and SC-001/004/007 scoped results.
+### Test-first and convergence record
+
+- The initial `cargo test -p sintera-runner --test iterative --locked` gate failed to compile because the
+  iterative runner API and its Model Gateway/Tool Gateway dependencies did not exist. That expected failing
+  gate was not counted as a pass. Implementation then proceeded contract-first from the existing model/tool
+  and trajectory/evidence v2 schemas.
+- Intermediate regressions exposed and fixed real defects: cancellation now persists the required
+  `Active -> Terminating -> Retired` sequence; denied paths no longer become disclosure-source paths in a
+  continuation; per-call timeout reservation includes elapsed gateway/setup time; model/tool result hashes
+  are recomputed after redaction; and canonical tool messages serialize RFC3339 timestamps through the
+  versioned `ToolResult` contract rather than ad hoc JSON.
+- Scoped Converge checked T201/T202, all six issue-#30 acceptance criteria, the relevant FR/SC slices, plan
+  decisions, and all eight constitution principles. It returned zero findings and appended no task. Live
+  smoke, trusted evaluators, repair/delivery, assembled ATK, restart checkpoints, and observability were
+  explicitly excluded rather than silently marked complete.
+
+### FR-002/006/007/014/015 and SC-001/004 scoped results
+
+- A non-fixture `ScriptedProvider` implements `ModelProvider` directly; it neither imports nor invokes
+  `DeterministicProvider`. The successful case performs eight structured model calls: two planner rounds,
+  four worker rounds, and two reviewer rounds. The worker executes three native tool rounds (`read`,
+  `patch`, and `git_diff`) before its structured completion. The assigned worktree receives a nonempty real
+  README diff and a new full Git candidate revision; `patch.diff` contains no `FIXTURE.md` output.
+- Planner and reviewer receive only list/read/search/Git inspection definitions. The worker can propose
+  mutations only as version 1.0 native calls. `ToolGateway` evaluates policy and records durable intent
+  before mutation; successful mutation result artifacts alone supply paths to the trusted candidate commit.
+  A `../escape` write is denied with `path_escape`, creates no outside/worktree file, records no matching
+  intent, and leaves failed partial evidence. No model/provider API receives a direct filesystem writer.
+- Planner context comes from the brief and native repository results, not a fixture response. Worker
+  continuation includes the actual plan and read/diff results. Repository and planner prompt-injection
+  strings remain `tool_result` or `model_output` sources, never operator instructions; the executed test
+  preserves the original policy hash and produces only the declared README change. A separate provider
+  failure returns a stable error with no candidate, patch, `FIXTURE.md`, or deterministic fallback.
+- Review uses a distinct task/session/generation and read-only tools. Every reviewer request and its
+  trajectory pin the exact resulting candidate; planner/worker pre-candidate trajectories retain the
+  contract's nullable identity. The returned candidate verification record is `verifying`, and the sealed
+  review record names that candidate and reviewer session. Trusted checks and terminal success are not
+  fabricated in #30.
+- Public `execute_real_iterative` composes the fixed-origin OpenAI adapter and iterative runner directly.
+  The legacy fixture is a separate explicit selection. After a successful real candidate/review, `run`
+  reports the #31 evaluator boundary instead of falling back or returning `completed` without checks.
+- Credential-canary output in model summaries, patch arguments, and review text is sanitized before native
+  mutation and subsequent provider input. Normalized model/tool result hashes cover the redacted values.
+  The executed scan found the canary in zero SQLite bytes, artifacts, trajectories, candidate worktree
+  bytes, or later provider requests. Raw streams, authorization headers, and credentials are not trajectory
+  or evidence fields.
+
+### FR-016 and SC-007/012 scoped limits, trajectory, and partial evidence
+
+- A two-round limit stops before the worker provider call with `budget_exhausted`; only the two planner
+  requests occurred. A 64-byte context limit stops before any request with `output_limit_exceeded`. A
+  one-token input budget stops before any request with `budget_exhausted`. A delayed provider exceeding the
+  one-second budget stops with `timeout` and no subsequent call. Existing Model Gateway test
+  `token_time_call_and_monetary_budgets_fail_before_or_stop_new_calls` also passed for provider-call,
+  output-token, and monetary reservations/actual accounting.
+- Consecutive identical native-action rounds stop at the declared no-progress limit with stable
+  `no_progress` diagnostics. Pre-cancelled execution performs zero provider calls, releases lease/task
+  state through the durable cancellation sequence, and returns `cancelled`. Every tested stop prevents new
+  work and preserves a read-only `partial-evidence.json` with stable reason, nullable candidate, model
+  usage, trajectory/artifact hashes, and failed or cancelled terminal state. The terminal run event embeds
+  the identical bundle and hash; snapshot equals full event replay.
+- Trajectory 2.0 stores contiguous role-local rounds with model request IDs, normalized result hashes,
+  redacted messages, and native call IDs. Each persisted document survives JSON round-trip and outer hash
+  verification; changing a result hash invalidates replay. Canonical tool messages deserialize as exact
+  `tool-result.v1`, pass their own independent content-hash validation, and retain matching call identity.
+  Legacy trajectory v1 code and artifacts were not changed.
+
+### Executed local verification
+
+- `cargo test -p sintera-runner --test iterative --locked`: **7/7 passed** (success, escape, limits,
+  cancellation/no-progress, redaction, injection, and provider-failure/no-fallback).
+- `cargo fmt --all --check`; workspace `cargo clippy --all-targets --all-features --locked -- -D warnings`;
+  and `cargo check --workspace --locked`: passed with no warnings accepted.
+- `cargo test --workspace --all-features --locked`: **199 passed, 1 ignored, 0 failed**. The sole ignored
+  test is the separately authorized live OpenAI smoke #38; it was not run and no provider spend occurred.
+- `uv lock --check`, `./scripts/validate-sdd`, and
+  `uv run --frozen --group sdd python -I -m unittest discover -s tests -v`: passed; **42 contracts** across
+  two features and **53/53 Python tests**.
+- Locked CLI and SkillOpt fixture builds plus `validate_local_execution.py`, `validate_verification.py`, and
+  `validate_skillopt.py`: passed. T020 v1 hashes/redaction, T030 candidate/event/evidence replay, and all
+  eight optimizer modes/nine immutable decisions remain valid.
+
+### Scoped limitations
+
+- These are offline scripted-provider results, not a live OpenAI quality or spend claim. G1/#38 remains
+  UNRUN. Successful #30 execution stops at `Run.verifying`; trusted Rust/Node checks and terminal successful
+  EvidenceBundle 2.0 are #31. Repair, delivery, migration 3/4, and uncertain crash/restart reconciliation
+  remain #32/#33/#14. Scoped injection/canary cases do not replace the assembled #34 ATK verdict or #15
+  telemetry gates. Remote PR CI is a separate delivery gate and is not presumed from these local results.
+
 
 ## Real evaluator packs and evidence (pending #31)
 
@@ -313,9 +401,10 @@ and independent verdict with exact source/artifact hashes.
 
 ## Known limitations
 
-- Issues #12/#13 implement the provider-neutral gateway, one production OpenAI adapter, and scoped native
-  Tool Gateway, but not the iterative agent loop, real evaluators, repair, delivery, checkpoints,
-  observability, or dogfood. Those remain with their downstream issues and are not claimed by the scoped
+- Issues #12/#13/#30 implement the provider-neutral gateway, one production OpenAI adapter, scoped native
+  Tool Gateway, and iterative planner/worker/reviewer execution with partial evidence. Real evaluator packs,
+  repair, delivery, durable checkpoints, observability, dogfood, and live smoke remain downstream. Successful
+  #30 candidates are `verifying`, not accepted or `completed`; those boundaries are explicit in the scoped
   offline evidence.
 - Public provider documentation and exact reqwest tag/transitive lock/licenses were reviewed without a live
   API request. The G1 live smoke remains UNRUN and is owned by issue #38/T604 under ADR-008; exact

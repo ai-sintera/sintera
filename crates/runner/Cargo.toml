@@ -9,6 +9,9 @@ license.workspace = true
 sintera-domain = { path = "../domain", version = "0.1.0" }
 sintera-harnesses = { path = "../harnesses", version = "0.1.0" }
 sintera-providers = { path = "../providers", version = "0.1.0" }
+sintera-model-gateway = { path = "../model-gateway", version = "0.1.0" }
+sintera-tools = { path = "../tools", version = "0.1.0" }
+sintera-evaluator = { path = "../evaluator", version = "0.1.0" }
 sintera-storage = { path = "../storage", version = "0.1.0" }
 sintera-skills = { path = "../skills", version = "0.1.0" }
 sintera-worktree = { path = "../worktree", version = "0.1.0" }
