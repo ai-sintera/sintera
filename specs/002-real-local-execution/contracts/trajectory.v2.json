@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:trajectory:v2",
+  "title": "Sintera Real Iterative Trajectory 2.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "run_id", "task_id", "session_id", "generation", "attempt", "provider", "model", "role", "harness", "base_revision", "candidate_revision", "started_at", "ended_at", "rounds", "artifacts", "redactions", "content_hash"],
+  "properties": {
+    "schema_version": {"const": "2.0"},
+    "id": {"type": "string", "minLength": 1},
+    "run_id": {"type": "string", "minLength": 1},
+    "task_id": {"type": "string", "minLength": 1},
+    "session_id": {"type": "string", "minLength": 1},
+    "generation": {"type": "integer", "minimum": 1},
+    "attempt": {"type": "integer", "minimum": 1},
+    "provider": {"type": "string", "minLength": 1},
+    "model": {"type": "string", "minLength": 1},
+    "role": {"enum": ["planner", "worker", "reviewer"]},
+    "harness": {"const": "structured"},
+    "base_revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+    "candidate_revision": {"type": ["string", "null"], "pattern": "^[a-f0-9]{40}$"},
+    "started_at": {"type": "string", "format": "date-time"},
+    "ended_at": {"type": "string", "format": "date-time"},
+    "rounds": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["round", "model_request_id", "model_result_hash", "messages", "tool_call_ids"],
+        "properties": {
+          "round": {"type": "integer", "minimum": 1},
+          "model_request_id": {"type": "string", "minLength": 1},
+          "model_result_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["role", "content", "timestamp"],
+              "properties": {
+                "role": {"enum": ["system", "user", "assistant", "tool"]},
+                "content": {"type": "string", "maxLength": 262144},
+                "timestamp": {"type": "string", "format": "date-time"},
+                "tool_call_id": {"type": "string", "minLength": 1}
+              }
+            }
+          },
+          "tool_call_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+        }
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256"],
+        "properties": {"path": {"type": "string", "minLength": 1}, "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}
+      }
+    },
+    "redactions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["rule", "count"],
+        "properties": {"rule": {"type": "string", "minLength": 1}, "count": {"type": "integer", "minimum": 1}}
+      }
+    },
+    "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  },
+  "examples": [{
+    "schema_version": "2.0",
+    "id": "trajectory-real-001",
+    "run_id": "run-001",
+    "task_id": "task-worker",
+    "session_id": "session-worker",
+    "generation": 1,
+    "attempt": 1,
+    "provider": "openai",
+    "model": "operator-pinned-exact-model-id",
+    "role": "worker",
+    "harness": "structured",
+    "base_revision": "0123456789abcdef0123456789abcdef01234567",
+    "candidate_revision": "abcdef0123456789abcdef0123456789abcdef01",
+    "started_at": "2027-01-02T00:00:00Z",
+    "ended_at": "2027-01-02T00:01:00Z",
+    "rounds": [{"round": 1, "model_request_id": "model-request-001", "model_result_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "messages": [{"role": "assistant", "content": "Read the implementation.", "timestamp": "2027-01-02T00:00:01Z", "tool_call_id": "call-001"}], "tool_call_ids": ["call-001"]}],
+    "artifacts": [{"path": "patch.diff", "sha256": "1111111111111111111111111111111111111111111111111111111111111111"}],
+    "redactions": [{"rule": "credential-canary", "count": 1}],
+    "content_hash": "2222222222222222222222222222222222222222222222222222222222222222"
+  }],
+  "x-sintera": {
+    "contractVersion": "2.0",
+    "producer": "Sintera real-run trajectory normalizer",
+    "consumers": ["Sintera evidence store", "Sintera replay", "Sintera skill evaluation adapter"],
+    "compatibility": "Exact 2.0 is required for iterative real runs. trajectory.v1 remains unchanged for MVP runs. Nullable candidate supports pre-candidate rounds; all rounds are ordered and content-hashed.",
+    "hashRule": "content_hash is SHA-256 over canonical redacted JSON excluding content_hash. Model result and artifact hashes bind normalized content; raw provider streams, headers, credentials, and hidden reasoning are excluded.",
+    "invalidExamples": [{"schema_version": "2.0", "id": "trajectory-bad", "harness": "unrestricted", "rounds": [], "content_hash": "bad"}]
+  }
+}

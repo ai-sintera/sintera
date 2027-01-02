@@ -119,6 +119,42 @@ Two harness modes are supported:
 
 Both modes use the same worktree, lease, timeout, security and trajectory contracts.
 
+### 3.2.1 Real local execution boundary
+
+The post-MVP real execution path adds five explicit boundaries without transferring state ownership out of
+Rust:
+
+```text
+operator configuration
+  -> Model Gateway (capabilities, disclosure, budgets, canonical model rounds)
+  -> isolated OpenAI Responses adapter (fixed HTTPS origin and provider credential)
+  -> structured planner/worker/reviewer loop
+  -> native Tool Gateway (registry, policy, one-shot approval, bounded audit)
+  -> canonical worktree and candidate
+  -> trusted evaluator and immutable evidence
+  -> separate local delivery decision (branch or patch only)
+```
+
+- `model-gateway` owns provider-neutral model requests/results, capability negotiation, disclosure grants,
+  secret references, usage and budget metadata. The concrete `openai-provider` is composed only at the
+  public application boundary; coordinator, domain and harness logic do not import vendor wire types.
+- `tools` owns native list/read/search/write/patch/Git/command dispatch and policy. Every mutation and
+  sensitive action crosses this boundary. MCP is a future adapter into the same contracts, not an ambient
+  authority bypass.
+- Trusted evaluator packs are content/source-pinned outside candidate control. Every repair creates a new
+  parent-linked candidate and repeats all checks and independent review. Existing trajectory/evidence v1
+  remain valid for deterministic MVP runs; iterative real runs select their v2 contracts.
+- `delivery` owns inspection and explicit accept/reject records. `Run.completed` remains verification-only.
+  Acceptance materializes one local branch or patch after base/destination/evidence rechecks and never
+  implicitly pushes, merges or creates a hosted pull request.
+- Additive migration 3 stores candidate/repair/delivery projections; migration 4 later adds model/tool/
+  candidate/repair/delivery checkpoints. `observability` is derived, redacted and passive: exporter failure
+  cannot mutate state or bypass a policy or quality gate.
+
+The complete allowed imports and contract inventory for this path are machine-checked in
+`specs/002-real-local-execution/architecture.yaml`; its threat model and evaluation plan are pre-merge
+design gates for the corresponding implementation issues.
+
 ### 3.3 Verification plane
 
 Verification has four independent gates:
@@ -342,8 +378,13 @@ sintera/
     worktree/
     runner/
     providers/
+    model-gateway/
+    openai-provider/
+    tools/
     harnesses/
     evaluator/
+    delivery/
+    observability/
     skills/
     skillopt-adapter/
     skilllens-adapter/

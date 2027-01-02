@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:evidence-bundle:v2",
+  "title": "Sintera Real Execution Evidence Bundle 2.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "run_id", "base_revision", "current_candidate", "terminal_state", "configuration_hash", "provider_profile_hash", "policy_hash", "disclosure_grant_hash", "candidates", "checks", "reviews", "repair_decisions", "trajectories", "model_usage", "recovery_events", "artifacts", "known_limitations", "created_at", "content_hash"],
+  "properties": {
+    "schema_version": {"const": "2.0"},
+    "id": {"type": "string", "minLength": 1},
+    "run_id": {"type": "string", "minLength": 1},
+    "base_revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+    "current_candidate": {"type": ["string", "null"], "pattern": "^[a-f0-9]{40}$"},
+    "terminal_state": {"enum": ["completed", "failed", "cancelled"]},
+    "configuration_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "provider_profile_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "policy_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "disclosure_grant_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["candidate_revision", "parent_revision", "repair_sequence", "verification_state", "candidate_evidence_hash"],
+        "properties": {
+          "candidate_revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+          "parent_revision": {"type": ["string", "null"], "pattern": "^[a-f0-9]{40}$"},
+          "repair_sequence": {"type": "integer", "minimum": 0},
+          "verification_state": {"enum": ["proposed", "verifying", "verified", "rejected", "failed"]},
+          "candidate_evidence_hash": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"}
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["check_id", "candidate_revision", "evaluator_result_hash", "status"],
+        "properties": {
+          "check_id": {"type": "string", "minLength": 1},
+          "candidate_revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+          "evaluator_result_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+          "status": {"enum": ["passed", "failed", "denied", "timeout", "cancelled"]}
+        }
+      }
+    },
+    "reviews": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["review_id", "candidate_revision", "reviewer_session_id", "decision", "review_hash"],
+        "properties": {
+          "review_id": {"type": "string", "minLength": 1},
+          "candidate_revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+          "reviewer_session_id": {"type": "string", "minLength": 1},
+          "decision": {"enum": ["approved", "changes_requested"]},
+          "review_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+        }
+      }
+    },
+    "repair_decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["decision_id", "parent_candidate", "decision_hash"],
+        "properties": {
+          "decision_id": {"type": "string", "minLength": 1},
+          "parent_candidate": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+          "decision_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+        }
+      }
+    },
+    "trajectories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "candidate_revision", "content_hash"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "candidate_revision": {"type": ["string", "null"], "pattern": "^[a-f0-9]{40}$"},
+          "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+        }
+      }
+    },
+    "model_usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "input_tokens", "output_tokens", "cost_micro_usd", "currency"],
+      "properties": {
+        "status": {"enum": ["complete", "partial", "unknown"]},
+        "input_tokens": {"type": ["integer", "null"], "minimum": 0},
+        "output_tokens": {"type": ["integer", "null"], "minimum": 0},
+        "cost_micro_usd": {"type": ["integer", "null"], "minimum": 0},
+        "currency": {"type": ["string", "null"], "enum": ["USD", null]}
+      }
+    },
+    "recovery_events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["event_id", "event_type", "event_hash"],
+        "properties": {
+          "event_id": {"type": "string", "minLength": 1},
+          "event_type": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$"},
+          "event_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+        }
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256"],
+        "properties": {"path": {"type": "string", "minLength": 1}, "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}
+      }
+    },
+    "known_limitations": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "created_at": {"type": "string", "format": "date-time"},
+    "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  },
+  "examples": [{
+    "schema_version": "2.0",
+    "id": "evidence-real-001",
+    "run_id": "run-001",
+    "base_revision": "0123456789abcdef0123456789abcdef01234567",
+    "current_candidate": "abcdef0123456789abcdef0123456789abcdef01",
+    "terminal_state": "completed",
+    "configuration_hash": "3333333333333333333333333333333333333333333333333333333333333333",
+    "provider_profile_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "policy_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+    "disclosure_grant_hash": "2222222222222222222222222222222222222222222222222222222222222222",
+    "candidates": [{"candidate_revision": "abcdef0123456789abcdef0123456789abcdef01", "parent_revision": null, "repair_sequence": 0, "verification_state": "verified", "candidate_evidence_hash": "4444444444444444444444444444444444444444444444444444444444444444"}],
+    "checks": [{"check_id": "workspace-test", "candidate_revision": "abcdef0123456789abcdef0123456789abcdef01", "evaluator_result_hash": "5555555555555555555555555555555555555555555555555555555555555555", "status": "passed"}],
+    "reviews": [{"review_id": "review-001", "candidate_revision": "abcdef0123456789abcdef0123456789abcdef01", "reviewer_session_id": "session-reviewer", "decision": "approved", "review_hash": "6666666666666666666666666666666666666666666666666666666666666666"}],
+    "repair_decisions": [],
+    "trajectories": [{"id": "trajectory-real-001", "candidate_revision": "abcdef0123456789abcdef0123456789abcdef01", "content_hash": "2222222222222222222222222222222222222222222222222222222222222222"}],
+    "model_usage": {"status": "complete", "input_tokens": 10000, "output_tokens": 2000, "cost_micro_usd": 200000, "currency": "USD"},
+    "recovery_events": [],
+    "artifacts": [{"path": "patch.diff", "sha256": "1111111111111111111111111111111111111111111111111111111111111111"}],
+    "known_limitations": ["One declared real-project scenario only"],
+    "created_at": "2027-01-02T00:04:00Z",
+    "content_hash": "7777777777777777777777777777777777777777777777777777777777777777"
+  }],
+  "x-sintera": {
+    "contractVersion": "2.0",
+    "producer": "Sintera independent evaluator and coordinator",
+    "consumers": ["Sintera evidence replay", "Sintera candidate inspection", "Sintera delivery", "Sintera audit export"],
+    "compatibility": "Exact 2.0 is required for real runs; evidence v1 remains unchanged for MVP. Completed semantically requires a current verified non-superseded candidate, all required passed checks, and approved distinct review. Delivery is never embedded as Run state.",
+    "hashRule": "content_hash is SHA-256 over canonical redacted JSON excluding content_hash. The terminal run event embeds the identical bundle value/hash. Referenced checks/reviews/trajectories/artifacts/recovery events independently verify their hashes.",
+    "invalidExamples": [{"schema_version": "2.0", "id": "evidence-bad", "terminal_state": "accepted", "current_candidate": "bad", "checks": [], "content_hash": "bad"}]
+  }
+}

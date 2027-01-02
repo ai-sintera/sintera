@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:tool-result:v1",
+  "title": "Sintera Canonical Tool Result 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "call_id", "request_hash", "policy_decision", "status", "data", "diagnostics", "artifacts", "started_at", "finished_at", "content_hash"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "call_id": {"type": "string", "minLength": 1},
+    "request_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "policy_decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["effect", "reason_code", "policy_hash", "approval_id", "decided_at"],
+      "properties": {
+        "effect": {"enum": ["allow", "deny"]},
+        "reason_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "policy_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "approval_id": {"type": ["string", "null"], "minLength": 1},
+        "decided_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "status": {"enum": ["succeeded", "failed", "denied", "timeout", "cancelled", "unresolved"]},
+    "data": {"type": "object", "maxProperties": 128},
+    "diagnostics": {"type": "string", "maxLength": 65536},
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1, "maxLength": 512},
+          "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+        }
+      }
+    },
+    "started_at": {"type": "string", "format": "date-time"},
+    "finished_at": {"type": "string", "format": "date-time"},
+    "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "call_id": "call-001",
+    "request_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "policy_decision": {"effect": "allow", "reason_code": "allowed", "policy_hash": "1111111111111111111111111111111111111111111111111111111111111111", "approval_id": null, "decided_at": "2027-01-02T00:00:01Z"},
+    "status": "succeeded",
+    "data": {"content": "pub fn example() {}\n", "truncated": false},
+    "diagnostics": "",
+    "artifacts": [],
+    "started_at": "2027-01-02T00:00:01Z",
+    "finished_at": "2027-01-02T00:00:02Z",
+    "content_hash": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera Tool Gateway",
+    "consumers": ["Sintera iterative harness", "Sintera audit and trajectory normalizer", "Sintera checkpoint recovery"],
+    "compatibility": "Exact 1.0 and matching call/request/policy identity are required. Denied/timeout/cancelled/unresolved results are never successful tool output; diagnostics are redacted before persistence.",
+    "hashRule": "content_hash is SHA-256 over canonical redacted JSON excluding content_hash. Artifact sha256 values cover exact referenced bytes.",
+    "invalidExamples": [{"schema_version": "1.0", "call_id": "call-001", "request_hash": "bad", "status": "succeeded"}]
+  }
+}

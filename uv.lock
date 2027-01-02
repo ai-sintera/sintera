@@ -709,6 +709,7 @@ sdd = [
     { name = "jsonschema" },
     { name = "openapi-spec-validator" },
     { name = "pyyaml" },
+    { name = "referencing" },
 ]
 
 [package.metadata]
@@ -718,6 +719,7 @@ sdd = [
     { name = "jsonschema", specifier = "==4.26.0" },
     { name = "openapi-spec-validator", specifier = "==0.7.2" },
     { name = "pyyaml", specifier = "==6.0.5" },
+    { name = "referencing", specifier = "==0.36.2" },
 ]
 
 [[package]]

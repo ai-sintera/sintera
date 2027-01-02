@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:observability-record:v1",
+  "title": "Sintera Redacted Observability Record 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "kind", "name", "trace_id", "span_id", "run_id", "task_id", "session_id", "request_id", "tool_call_id", "candidate_revision", "started_at", "finished_at", "duration_ms", "status", "attributes", "redactions", "content_hash"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "id": {"type": "string", "minLength": 1},
+    "kind": {"enum": ["log", "span", "metric"]},
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]*$"},
+    "trace_id": {"type": ["string", "null"], "minLength": 1},
+    "span_id": {"type": ["string", "null"], "minLength": 1},
+    "run_id": {"type": ["string", "null"], "minLength": 1},
+    "task_id": {"type": ["string", "null"], "minLength": 1},
+    "session_id": {"type": ["string", "null"], "minLength": 1},
+    "request_id": {"type": ["string", "null"], "minLength": 1},
+    "tool_call_id": {"type": ["string", "null"], "minLength": 1},
+    "candidate_revision": {"type": ["string", "null"], "pattern": "^[a-f0-9]{40}$"},
+    "started_at": {"type": "string", "format": "date-time"},
+    "finished_at": {"type": "string", "format": "date-time"},
+    "duration_ms": {"type": "integer", "minimum": 0},
+    "status": {"enum": ["ok", "error", "denied", "timeout", "cancelled", "unresolved"]},
+    "attributes": {"type": "object", "maxProperties": 128},
+    "redactions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["rule", "count"],
+        "properties": {"rule": {"type": "string", "minLength": 1}, "count": {"type": "integer", "minimum": 1}}
+      }
+    },
+    "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "id": "observability-001",
+    "kind": "span",
+    "name": "model.call",
+    "trace_id": "trace-run-001",
+    "span_id": "span-model-001",
+    "run_id": "run-001",
+    "task_id": "task-worker",
+    "session_id": "session-worker",
+    "request_id": "model-request-001",
+    "tool_call_id": null,
+    "candidate_revision": "abcdef0123456789abcdef0123456789abcdef01",
+    "started_at": "2027-01-02T00:00:00Z",
+    "finished_at": "2027-01-02T00:00:01Z",
+    "duration_ms": 850,
+    "status": "ok",
+    "attributes": {"provider": "openai", "model": "operator-pinned-exact-model-id", "input_tokens": 1200, "output_tokens": 80, "cost_status": "priced"},
+    "redactions": [{"rule": "authorization-header-omitted", "count": 1}],
+    "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera passive observability boundary",
+    "consumers": ["Local operator diagnostics", "Sintera local telemetry exporter", "Independent verifier"],
+    "compatibility": "Exact 1.0 is required for persisted/exported derived records. Records never mutate authoritative state. Unknown sensitive attributes fail export closed; telemetry service failure does not fail a policy/quality gate.",
+    "hashRule": "content_hash is SHA-256 over canonical redacted JSON excluding content_hash. Raw authorization headers, secret values, and unapproved code are never included in attributes.",
+    "invalidExamples": [{"schema_version": "1.0", "id": "telemetry-secret", "kind": "log", "name": "model.call", "attributes": {"authorization": "Bearer secret"}, "content_hash": "bad"}]
+  }
+}

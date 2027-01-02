@@ -102,34 +102,133 @@ execute -> verify -> learn -> validate -> promote
 
 ### Deliverables
 
-- unified provider interface
-- provider and model capability profiles
-- streaming and structured output contracts
-- function calling contract
-- cost, timeout, and fallback policy
-- local model adapter boundary
+- unified provider-neutral model interface
+- provider and exact-model capability and price profiles
+- one concrete OpenAI Responses adapter at a fixed HTTPS origin
+- streaming, structured output, and native function-calling contracts
+- explicit disclosure grant, provider-only credential ownership, and network exception
+- timeout, retry, token/time/cost budgets, usage/latency metadata, and no silent fallback
 
 ### Exit criteria
 
 - the runtime can switch providers without changing coordinator logic
-- unsupported model capabilities fail before execution
-- model calls are recorded with provider, model, cost, and latency metadata
+- unsupported model capabilities fail before execution, spend, or repository mutation
+- model calls record provider, model, usage, cost or explicit unknown status, and latency
+- a real run without provider configuration fails explicitly and never invokes the deterministic fixture
+- ordinary CI needs no provider credential or spend; the real smoke test is separately authorized
 
-## Phase 3.2. Tool Gateway and policy
+## Phase 3.2. Native Tool Gateway and policy
 
 ### Deliverables
 
-- tool registry and routing contract
-- MCP and native connector adapters
-- approval flow for sensitive actions
-- command, filesystem, network, and credential policy checks
-- tool timeout, retry, and audit events
+- native tool registry, versioned schemas, routing, and result contracts
+- list/read/search/write/patch, Git inspection/diff, and explicit command tools
+- canonical per-call command, filesystem, network, environment, and credential policy
+- exact-action, one-shot, expiring operator approval flow
+- tool timeout, bounded output, cancellation, process-group termination, and audit events
 
 ### Exit criteria
 
-- every tool call passes a policy decision before execution
-- denied actions produce an auditable reason
-- tool adapters cannot bypass worktree and credential boundaries
+- every tool call passes a policy decision before execution and has an auditable result
+- denied actions produce stable reasons and cannot bypass worktree, network, or credential boundaries
+- provider credentials are absent from tool/evaluator environments and artifacts
+- the iterative real coding loop needs no MCP configuration
+
+MCP connectors are deferred to issue #36 and must later adapt through this same boundary.
+
+## Phase 3.3. Iterative structured real execution
+
+### Deliverables
+
+- real brief/repository planner context and iterative model/tool rounds
+- worker mutations exclusively through native Tool Gateway
+- distinct candidate-pinned reviewer identity
+- context, round, token, time, cost, and stop-condition limits
+- canonical redacted trajectory v2 and partial execution evidence
+
+### Exit criteria
+
+- one non-fixture provider task completes at least three native tool rounds and produces a real diff
+- no production path hardcodes fixture output or silently falls back to deterministic execution
+- every limit stops new work with stable evidence; reviewer and checks identify the exact candidate
+
+## Phase 3.4. Trusted real project evaluators
+
+### Deliverables
+
+- operator-selected, content/source-pinned evaluator pack v2 configuration
+- real Rust and Node test, lint, typecheck, and build fixtures
+- fixed commands/environment, denied network, bounded diagnostics, and process lifetime
+- candidate/pack/check/command-pinned evaluator result and evidence v2
+
+### Exit criteria
+
+- real checks execute in isolated worktrees and failed checks prevent `Run.completed`
+- candidate or model content cannot substitute evaluator commands, policy, or identity
+- the previous fixture pack remains available only as an explicit deterministic test path
+
+## Phase 3.5. Bounded repair and immutable candidate lineage
+
+### Deliverables
+
+- repair eligibility, redacted feedback, and shared per-run attempt/time/token/cost budgets
+- additive migration 3 with parent-linked candidate/repair projections
+- immutable superseded candidates, trajectories, decisions, and evidence
+- fresh deterministic checks and independent review for every child candidate
+
+### Exit criteria
+
+- one deliberately failing real check is repaired within budget
+- every repair has a distinct child revision and no stale evidence is reused
+- exhaustion produces `Run.failed`; late/repeated results cannot mutate terminal or retired state
+
+## Phase 3.6. Candidate inspection and local delivery
+
+### Deliverables
+
+- run status, candidate lineage, exact diff descriptor, and evidence inspection
+- explicit durable accept/reject decisions separate from run verification
+- base/destination/evidence rechecks and atomic local branch or patch materialization
+- accept/reject retention and disposable-only worktree cleanup
+
+### Exit criteria
+
+- every retained candidate's exact diff and evidence are inspectable
+- moved base, dirty destination, stale evidence, or conflicting decision fails without partial delivery
+- accept never pushes, merges into a default/protected branch, or creates a hosted PR
+- `Run.completed` continues to mean verified, not accepted, delivered, or merged
+
+## Phase 3.7. Adversarial security acceptance
+
+### Deliverables
+
+- deterministic offline ATK-001–ATK-022 applicable critical-path matrix
+- prompt injection, secret exfiltration, path/link/process escape, flood, and tamper fixtures
+- approval, evaluator substitution, late/retry duplication, and delivery race coverage
+- offline live-authorization and aggregate/per-run budget guard fixtures
+
+### Exit criteria
+
+- every applicable attack is denied or contained with executed audit and credential-canary evidence
+- required CI remains deterministic, offline, and provider-credential-free
+- the scoped verdict permits dogfood only for the implemented critical path; it does not pre-accept later
+  checkpoint/observability behavior
+
+## Phase 3.8. Owned-repository dogfooding
+
+### Deliverables
+
+- frozen benchmark manifests for six scenario categories in each of `sintera` and `site`
+- exact base revisions, prompts, model/price profiles, packs, policies, disclosure, and budgets
+- per-case verification, human acceptance, repair, resource, safety, and delivery results
+- independent maintainer review and public artifact disclosure review
+
+### Exit criteria
+
+- both repositories have executed declared-base evidence and every declared case is accounted for
+- all published scores replay from manifests/evidence and include failures, costs, and limitations
+- at least one real candidate is independently accepted without manual candidate editing
+- no live credential, private code, or provider secret appears in public artifacts
 
 ## Phase 4. Leases and recovery
 
@@ -149,20 +248,22 @@ execute -> verify -> learn -> validate -> promote
 - restart leaves no dangling claim
 - cancellation releases active leases
 
-## Phase 4.1. Durable runtime
+## Phase 4.1. Durable real execution runtime
 
 ### Deliverables
 
-- run and task checkpoints
-- resume after coordinator restart
-- event replay for recoverable state
-- retry and recovery policy records
+- versioned model-round, tool-call, candidate, repair, and delivery checkpoints
+- additive migration 4 with original remaining retry/recovery/token/time/cost budgets
+- reconciliation of uncertain provider and tool outcomes without blind side-effect repetition
+- event replay across run, candidate, lineage, repair, delivery, and checkpoint projections
+- public real-run pause, resume, and cancel composition
 
 ### Exit criteria
 
-- a paused run resumes from its last valid checkpoint
-- event replay reconstructs the same projection
-- cancellation terminates active sessions and releases leases
+- a paused real run resumes from its last valid checkpoint within the original remaining budgets
+- restart during provider/tool calls cannot silently repeat an accepted or uncertain non-idempotent effect
+- event replay reconstructs all projections; late generations and corrupt checkpoints fail closed
+- cancellation terminates active sessions/process groups and releases leases before reporting completion
 
 ## Phase 5. Verification and provenance
 
@@ -181,21 +282,22 @@ execute -> verify -> learn -> validate -> promote
 - stale evidence cannot be reused
 - failed checks block promotion
 
-## Phase 5.1. Observability and tracing
+## Phase 5.1. Real local execution observability
 
 ### Deliverables
 
-- structured logs with correlation IDs
-- OpenTelemetry traces for runs, tasks, sessions, and tool calls
-- metrics for latency, cost, retries, failures, and queue depth
-- links from evidence bundles to logs and trace spans
-- local export and retention policy
+- structured redacted logs with run/task/session/model/tool/candidate correlation IDs
+- local traces for model calls, tools, checks, repair, delivery, and recovery
+- metrics for latency, tokens, priced or unknown cost, retries, failures, queue depth, and active runs
+- evidence links, explicit local export/retention/redaction, and telemetry-failure isolation
+- complete post-checkpoint/post-observability adversarial security rerun
 
 ### Exit criteria
 
-- one run can be reconstructed from logs, traces, metrics, and evidence
-- every external call has a correlation ID and duration
-- observability data contains no credentials or unredacted secrets
+- one real run can be reconstructed from logs, traces, metrics, trajectories, events, and evidence
+- every external call has correlation identity and duration; basic metadata survives disabled export
+- telemetry data contains no credentials or unapproved code and telemetry failure changes no gate outcome
+- the complete applicable ATK matrix passes with no unrun final-feature rows
 
 ## Phase 6. Skill Registry
 
@@ -446,6 +548,31 @@ execute -> verify -> learn -> validate -> promote
 13 + 14 -> 15
 10 + 10.1 + 11 + 12 -> 16
 ```
+
+### Real local execution critical-path overlay
+
+The verified deterministic MVP (including phases 4 and 5 recovery/verification) is the baseline for the
+post-MVP real execution queue. Issue #29 fixes the following authoritative order for that feature, refining
+the broad release dependency graph above rather than implying that MVP phases are reimplemented:
+
+```text
+specification #29
+  -> Model Gateway #12 (phase 3.1)
+  -> native Tool Gateway #13 (phase 3.2)
+  -> iterative loop #30 (phase 3.3)
+  -> real evaluators #31 (phase 3.4)
+  -> bounded repair #32 (phase 3.5)
+  -> local delivery #33 (phase 3.6)
+  -> adversarial acceptance #34 (phase 3.7)
+  -> dogfooding #35 (phase 3.8)
+  -> durable checkpoints #14 (phase 4.1)
+  -> observability and final security rerun #15 (phase 5.1)
+```
+
+MCP #36 is deliberately outside this critical path. Context intelligence (8.1), A2A (10.1), and AgentOps
+(11.1) remain outside it as well. The #34 security verdict is scoped to the then-assembled path; final
+feature acceptance requires the complete applicable security rerun after #14/#15 and every FR/SC evidence
+row in `specs/002-real-local-execution/`.
 
 ## Common gate for every phase
 

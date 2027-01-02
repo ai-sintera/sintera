@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:model-event:v1",
+  "title": "Sintera Canonical Model Stream Event 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "request_id", "sequence", "type", "data", "occurred_at"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "request_id": {"type": "string", "minLength": 1},
+    "sequence": {"type": "integer", "minimum": 1},
+    "type": {"enum": ["created", "text_delta", "tool_call_delta", "tool_call_done", "completed", "failed", "incomplete", "refused", "error"]},
+    "data": {"type": "object", "maxProperties": 32},
+    "occurred_at": {"type": "string", "format": "date-time"}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "request_id": "model-request-001",
+    "sequence": 1,
+    "type": "text_delta",
+    "data": {"item_id": "item-001", "delta": "Inspecting the requested file."},
+    "occurred_at": "2027-01-02T00:00:01Z"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera provider adapter",
+    "consumers": ["Sintera Model Gateway stream state machine"],
+    "compatibility": "Exact 1.0 and contiguous sequence are required. Unknown event types fail closed in the initial profile; events are provisional until a valid completed result.",
+    "hashRule": "Events are transient and individually unhashed; their validated aggregate model-result.v1 content_hash is persisted. Raw provider stream bytes are not canonical artifacts.",
+    "invalidExamples": [{"schema_version": "1.0", "request_id": "model-request-001", "sequence": 0, "type": "completed", "data": {}, "occurred_at": "not-a-time"}]
+  }
+}

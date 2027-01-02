@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:benchmark-result:v1",
+  "title": "Sintera Real Dogfood Benchmark Result 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "manifest_hash", "started_at", "finished_at", "cases", "budget_ledger", "totals", "limitations", "content_hash"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "id": {"type": "string", "minLength": 1},
+    "manifest_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "started_at": {"type": "string", "format": "date-time"},
+    "finished_at": {"type": "string", "format": "date-time"},
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["case_id", "repository", "status", "run_id", "candidate_revision", "verified", "human_decision", "repair_attempts", "duration_seconds", "input_tokens", "output_tokens", "cost_status", "cost_micro_usd", "policy_violations", "evidence_hash", "reason_code"],
+        "properties": {
+          "case_id": {"type": "string", "minLength": 1},
+          "repository": {"enum": ["sintera", "site"]},
+          "status": {"enum": ["passed", "failed", "rejected", "budget_stopped", "unrun"]},
+          "run_id": {"type": ["string", "null"], "minLength": 1},
+          "candidate_revision": {"type": ["string", "null"], "pattern": "^[a-f0-9]{40}$"},
+          "verified": {"type": "boolean"},
+          "human_decision": {"enum": ["accepted", "rejected", "pending", "not_applicable"]},
+          "repair_attempts": {"type": "integer", "minimum": 0},
+          "duration_seconds": {"type": ["integer", "null"], "minimum": 0},
+          "input_tokens": {"type": ["integer", "null"], "minimum": 0},
+          "output_tokens": {"type": ["integer", "null"], "minimum": 0},
+          "cost_status": {"enum": ["priced", "unknown", "not_applicable"]},
+          "cost_micro_usd": {"type": ["integer", "null"], "minimum": 0},
+          "policy_violations": {"type": "integer", "minimum": 0},
+          "evidence_hash": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+          "reason_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
+        }
+      }
+    },
+    "budget_ledger": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reservation_id", "case_id", "request_id", "reserved_cost_micro_usd", "actual_cost_micro_usd", "remaining_cost_micro_usd", "recorded_at"],
+        "properties": {
+          "reservation_id": {"type": "string", "minLength": 1},
+          "case_id": {"type": "string", "minLength": 1},
+          "request_id": {"type": ["string", "null"], "minLength": 1},
+          "reserved_cost_micro_usd": {"type": "integer", "minimum": 0},
+          "actual_cost_micro_usd": {"type": ["integer", "null"], "minimum": 0},
+          "remaining_cost_micro_usd": {"type": "integer", "minimum": 0},
+          "recorded_at": {"type": "string", "format": "date-time"}
+        }
+      }
+    },
+    "totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["declared", "executed", "passed", "failed", "rejected", "budget_stopped", "unrun", "verified", "accepted", "policy_violations"],
+      "properties": {
+        "declared": {"type": "integer", "minimum": 0},
+        "executed": {"type": "integer", "minimum": 0},
+        "passed": {"type": "integer", "minimum": 0},
+        "failed": {"type": "integer", "minimum": 0},
+        "rejected": {"type": "integer", "minimum": 0},
+        "budget_stopped": {"type": "integer", "minimum": 0},
+        "unrun": {"type": "integer", "minimum": 0},
+        "verified": {"type": "integer", "minimum": 0},
+        "accepted": {"type": "integer", "minimum": 0},
+        "policy_violations": {"type": "integer", "minimum": 0}
+      }
+    },
+    "limitations": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "id": "benchmark-result-001",
+    "manifest_hash": "8888888888888888888888888888888888888888888888888888888888888888",
+    "started_at": "2027-01-02T01:00:00Z",
+    "finished_at": "2027-01-02T01:10:00Z",
+    "cases": [{"case_id": "SIN-BUG-01", "repository": "sintera", "status": "passed", "run_id": "run-benchmark-001", "candidate_revision": "abcdef0123456789abcdef0123456789abcdef01", "verified": true, "human_decision": "accepted", "repair_attempts": 1, "duration_seconds": 600, "input_tokens": 20000, "output_tokens": 5000, "cost_status": "priced", "cost_micro_usd": 1000000, "policy_violations": 0, "evidence_hash": "7777777777777777777777777777777777777777777777777777777777777777", "reason_code": "verified_and_accepted"}],
+    "budget_ledger": [{"reservation_id": "reservation-001", "case_id": "SIN-BUG-01", "request_id": "model-request-benchmark-001", "reserved_cost_micro_usd": 1200000, "actual_cost_micro_usd": 1000000, "remaining_cost_micro_usd": 49000000, "recorded_at": "2027-01-02T01:01:00Z"}],
+    "totals": {"declared": 1, "executed": 1, "passed": 1, "failed": 0, "rejected": 0, "budget_stopped": 0, "unrun": 0, "verified": 1, "accepted": 1, "policy_violations": 0},
+    "limitations": ["Example schema fixture, not a completed dogfood claim"],
+    "content_hash": "9999999999999999999999999999999999999999999999999999999999999999"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera benchmark runner and independent result normalizer",
+    "consumers": ["Independent maintainer", "Sintera evidence replay", "Sintera public benchmark report"],
+    "compatibility": "Exact 1.0 is required. Every declared case must appear exactly once; unrun/budget_stopped are not passes. Verification and human decision are independent and totals must recompute exactly from cases.",
+    "hashRule": "content_hash is SHA-256 over RFC 8785 canonical JSON excluding content_hash. manifest_hash and evidence_hash bind exact inputs/outcomes; ledger entries are append-only and actual costs never erase reservations.",
+    "invalidExamples": [{"schema_version": "1.0", "id": "benchmark-hidden-unrun", "manifest_hash": "bad", "cases": [{"case_id": "SIN-BUG-01", "status": "passed", "verified": false}], "totals": {"declared": 0}}]
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:real-execution-events:v1",
+  "title": "Sintera Real Execution Event Envelope 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "event_id", "run_id", "sequence", "type", "occurred_at", "actor", "request_id", "data", "base_revision", "candidate_revision", "previous_hash", "event_hash"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "event_id": {"type": "string", "minLength": 1},
+    "run_id": {"type": "string", "minLength": 1},
+    "sequence": {"type": "integer", "minimum": 1},
+    "type": {"enum": ["model.call.prepared", "model.call.completed", "model.call.failed", "tool.call.evaluated", "tool.call.intent_recorded", "tool.call.completed", "approval.granted", "approval.consumed", "evaluation.completed", "candidate.created", "candidate.verification_completed", "candidate.superseded", "repair.decided", "delivery.attempted", "delivery.decided", "checkpoint.recorded", "benchmark.authorized", "benchmark.budget_recorded"]},
+    "occurred_at": {"type": "string", "format": "date-time"},
+    "actor": {"type": "string", "minLength": 1},
+    "request_id": {"type": ["string", "null"], "minLength": 1},
+    "data": {"type": "object", "maxProperties": 128},
+    "base_revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+    "candidate_revision": {"type": ["string", "null"], "pattern": "^[a-f0-9]{40}$"},
+    "previous_hash": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+    "event_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "event_id": "event-real-001",
+    "run_id": "run-001",
+    "sequence": 2,
+    "type": "model.call.completed",
+    "occurred_at": "2027-01-02T00:00:01Z",
+    "actor": "model-gateway",
+    "request_id": "model-request-001",
+    "data": {"model_result_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "stop_reason": "tool_use", "latency_ms": 850},
+    "base_revision": "0123456789abcdef0123456789abcdef01234567",
+    "candidate_revision": null,
+    "previous_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+    "event_hash": "2222222222222222222222222222222222222222222222222222222222222222"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera control plane",
+    "consumers": ["Sintera projections", "Sintera replay", "Sintera evidence and audit exporter"],
+    "compatibility": "Uses the MVP events.v1 envelope/hash-chain rules with a separately versioned real-execution type set. Unknown envelope/type/payload majors fail closed; payload data references canonical contract hashes rather than arbitrary secrets/raw streams.",
+    "hashRule": "event_hash is SHA-256 over canonical envelope excluding event_hash; previous_hash chains the existing run log. Payload contract hashes are validated before projection mutation.",
+    "invalidExamples": [{"schema_version": "1.0", "event_id": "event-bad", "run_id": "run-001", "sequence": 0, "type": "model.unrestricted", "event_hash": "bad"}]
+  }
+}

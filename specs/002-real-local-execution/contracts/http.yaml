@@ -1,0 +1,385 @@
+openapi: 3.1.0
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+info:
+  title: Sintera Real Local Execution API
+  version: 2.0.0
+  description: >-
+    Additive loopback-only operator API for real local execution. Existing /v1 MVP endpoints are
+    unchanged. All mutations require Idempotency-Key, real configuration contains secret references only,
+    and candidate verification is distinct from delivery acceptance.
+x-sintera:
+  contractVersion: "2.0"
+  producer: Sintera local API
+  consumers:
+    - Sintera CLI
+    - Local operator tooling
+  compatibility: >-
+    /v2 and referenced component schema versions are major boundaries. Unknown majors and additional
+    request fields fail closed. /v1 clients and Run.completed semantics are unchanged.
+  hashRule: >-
+    Referenced JSON contracts use their own canonical SHA-256 rules. Diff responses carry exact candidate
+    and artifact SHA-256 headers; transport bytes are not independently canonicalized.
+  invalidExamples:
+    - name: empty-real-run-create
+      path: /v2/real-runs
+      method: post
+      body: {}
+      expectedStatus: 400
+servers:
+  - url: /
+    description: Relative to the operator-configured loopback origin
+paths:
+  /v2/real-runs:
+    post:
+      operationId: createRealRun
+      summary: Admit one explicitly configured real-provider run
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RealRunCreate'
+            examples:
+              valid:
+                $ref: '#/components/examples/CreateRealRun'
+              invalid:
+                $ref: '#/components/examples/InvalidCreateRealRun'
+      responses:
+        '201':
+          description: Real run admitted after configuration/capability/disclosure validation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '400':
+          $ref: '#/components/responses/ContractError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+  /v2/runs/{runId}/lineage:
+    get:
+      operationId: getCandidateLineage
+      summary: Inspect every retained initial and repair candidate
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: Immutable candidate lineage projection
+          content:
+            application/json:
+              schema:
+                $ref: candidate-lineage.v1.json
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+  /v2/runs/{runId}/candidates/{revision}/evidence:
+    get:
+      operationId: getCandidateEvidence
+      summary: Inspect evidence for the exact requested candidate
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/Revision'
+      responses:
+        '200':
+          description: Candidate-pinned evidence or retained partial evidence
+          content:
+            application/json:
+              schema:
+                $ref: evidence-bundle.v2.json
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+  /v2/runs/{runId}/candidates/{revision}/diff:
+    get:
+      operationId: getCandidateDiff
+      summary: Read the exact retained candidate patch
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/Revision'
+      responses:
+        '200':
+          description: Exact patch bytes bound to candidate and artifact hashes
+          headers:
+            X-Candidate-Revision:
+              required: true
+              schema:
+                type: string
+                pattern: '^[a-f0-9]{40}$'
+            X-Artifact-SHA256:
+              required: true
+              schema:
+                type: string
+                pattern: '^[a-f0-9]{64}$'
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+  /v2/runs/{runId}/delivery-decisions:
+    get:
+      operationId: listDeliveryDecisions
+      summary: List separate delivery attempts and decisions
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: Delivery history; run verification state is not modified
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: delivery-decision.v1.json
+    post:
+      operationId: decideCandidateDelivery
+      summary: Explicitly accept or reject a verified candidate
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeliveryRequest'
+      responses:
+        '200':
+          description: Rejected decision recorded without changing Run.completed
+          content:
+            application/json:
+              schema:
+                $ref: delivery-decision.v1.json
+        '201':
+          description: Accepted candidate materialized as exactly one local branch or patch
+          content:
+            application/json:
+              schema:
+                $ref: delivery-decision.v1.json
+        '400':
+          $ref: '#/components/responses/ContractError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+components:
+  parameters:
+    RunId:
+      name: runId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    Revision:
+      name: revision
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-f0-9]{40}$'
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 200
+  schemas:
+    RealRunCreate:
+      type: object
+      additionalProperties: false
+      required: [brief, repository_path, base_revision, configuration]
+      properties:
+        brief:
+          type: string
+          minLength: 1
+          maxLength: 32768
+        repository_path:
+          type: string
+          minLength: 1
+        base_revision:
+          type: string
+          pattern: '^[a-f0-9]{40}$'
+        configuration:
+          $ref: run-configuration.v1.json
+    DeliveryRequest:
+      type: object
+      additionalProperties: false
+      required: [candidate_revision, evidence_hash, decision, expected_head, destination]
+      properties:
+        candidate_revision:
+          type: string
+          pattern: '^[a-f0-9]{40}$'
+        evidence_hash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        decision:
+          enum: [accept, reject]
+        expected_head:
+          type: [string, 'null']
+          pattern: '^[a-f0-9]{40}$'
+        destination:
+          anyOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [kind, branch_name, patch_path]
+              properties:
+                kind:
+                  enum: [branch, patch]
+                branch_name:
+                  type: [string, 'null']
+                  minLength: 1
+                patch_path:
+                  type: [string, 'null']
+                  minLength: 1
+      allOf:
+        - if:
+            properties:
+              decision:
+                const: accept
+            required: [decision]
+          then:
+            properties:
+              expected_head:
+                type: string
+              destination:
+                type: object
+        - if:
+            properties:
+              decision:
+                const: reject
+            required: [decision]
+          then:
+            properties:
+              expected_head:
+                const: null
+              destination:
+                const: null
+    Run:
+      type: object
+      additionalProperties: false
+      required: [schema_version, id, brief, repository_path, base_revision, candidate_revision, worktree_path, skill_version_id, evaluator_version_id, state, concurrency_limit, recovery_budget, created_at, finished_at]
+      properties:
+        schema_version:
+          const: "1.0"
+        id:
+          type: string
+          minLength: 1
+        brief:
+          type: string
+          minLength: 1
+        repository_path:
+          type: string
+          minLength: 1
+        base_revision:
+          type: string
+          pattern: '^[a-f0-9]{40}$'
+        candidate_revision:
+          type: [string, 'null']
+          pattern: '^[a-f0-9]{40}$'
+        worktree_path:
+          type: [string, 'null']
+          minLength: 1
+        skill_version_id:
+          type: [string, 'null']
+          minLength: 1
+        evaluator_version_id:
+          type: [string, 'null']
+          minLength: 1
+        state:
+          enum: [pending, admitted, planning, running, paused, verifying, cancelling, completed, failed, cancelled]
+        concurrency_limit:
+          type: integer
+          minimum: 1
+        recovery_budget:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: [string, 'null']
+          format: date-time
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+        message:
+          type: string
+          minLength: 1
+        details:
+          type: object
+  examples:
+    CreateRealRun:
+      summary: Valid explicit real-provider admission
+      value:
+        brief: Fix the authorized fixture test
+        repository_path: /fixture/repository
+        base_revision: 0123456789abcdef0123456789abcdef01234567
+        configuration:
+          schema_version: "1.0"
+          id: config-run-001
+          run_id: run-001
+          mode: real
+          provider_profile_id: openai-reviewed-coding-profile
+          provider_profile_hash: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          credential_reference: env:OPENAI_API_KEY
+          evaluator_packs:
+            - id: rust-real-checks
+              version: 2.0.0
+              content_hash: abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789
+          execution_policy_hash: '1111111111111111111111111111111111111111111111111111111111111111'
+          disclosure_grant_hash: '2222222222222222222222222222222222222222222222222222222222222222'
+          budgets:
+            max_provider_calls: 12
+            max_input_tokens: 100000
+            max_output_tokens: 20000
+            max_elapsed_seconds: 900
+            max_cost_micro_usd: 5000000
+            currency: USD
+          repair:
+            max_attempts: 2
+            max_no_progress: 1
+          retention:
+            preserve_candidates: true
+            preserve_evidence: true
+            disposable_worktree: true
+          created_at: '2027-01-02T00:00:00Z'
+          content_hash: '3333333333333333333333333333333333333333333333333333333333333333'
+    InvalidCreateRealRun:
+      summary: Invalid request missing all required fields
+      value: {}
+  responses:
+    ContractError:
+      description: Contract, capability, disclosure, or policy validation failed before side effects
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: contract_validation_failed
+            message: Request does not satisfy the real-run contract
+    ConflictError:
+      description: State, candidate, base/destination, or idempotency conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: candidate_mismatch
+            message: Requested candidate or destination identity is not current
+    NotFoundError:
+      description: Requested run/candidate/artifact does not exist or is not retained
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: not_found
+            message: Requested retained candidate artifact does not exist

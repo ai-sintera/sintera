@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sintera:contract:candidate-lineage:v1",
+  "title": "Sintera Immutable Candidate Lineage 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_id", "base_revision", "current_candidate", "candidates", "created_at", "lineage_hash"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "run_id": {"type": "string", "minLength": 1},
+    "base_revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+    "current_candidate": {"type": ["string", "null"], "pattern": "^[a-f0-9]{40}$"},
+    "candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["candidate_revision", "parent_revision", "repair_sequence", "origin", "state", "superseded_by", "evidence_hash", "created_at"],
+        "properties": {
+          "candidate_revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+          "parent_revision": {"type": ["string", "null"], "pattern": "^[a-f0-9]{40}$"},
+          "repair_sequence": {"type": "integer", "minimum": 0},
+          "origin": {"enum": ["initial", "repair"]},
+          "state": {"enum": ["proposed", "verifying", "verified", "rejected", "failed"]},
+          "superseded_by": {"type": ["string", "null"], "pattern": "^[a-f0-9]{40}$"},
+          "evidence_hash": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+          "created_at": {"type": "string", "format": "date-time"}
+        }
+      }
+    },
+    "created_at": {"type": "string", "format": "date-time"},
+    "lineage_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  },
+  "examples": [{
+    "schema_version": "1.0",
+    "run_id": "run-001",
+    "base_revision": "0123456789abcdef0123456789abcdef01234567",
+    "current_candidate": "abcdef0123456789abcdef0123456789abcdef01",
+    "candidates": [{"candidate_revision": "abcdef0123456789abcdef0123456789abcdef01", "parent_revision": null, "repair_sequence": 0, "origin": "initial", "state": "verified", "superseded_by": null, "evidence_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "created_at": "2027-01-02T00:01:00Z"}],
+    "created_at": "2027-01-02T00:01:00Z",
+    "lineage_hash": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+  }],
+  "x-sintera": {
+    "contractVersion": "1.0",
+    "producer": "Sintera coordinator and storage projections",
+    "consumers": ["Sintera repair workflow", "Sintera candidate inspection", "Sintera delivery", "Sintera evidence replay"],
+    "compatibility": "Exact 1.0 is required. Candidate revisions and terminal evidence are immutable; supersession is separate from verification state. Only current verified non-superseded content is delivery eligible.",
+    "hashRule": "lineage_hash is SHA-256 over RFC 8785 canonical JSON excluding lineage_hash. Parent/base/candidate values are full Git identities; evidence_hash binds each immutable candidate evidence record.",
+    "invalidExamples": [{"schema_version": "1.0", "run_id": "run-001", "base_revision": "bad", "current_candidate": null, "candidates": [{"candidate_revision": "same", "parent_revision": "same", "repair_sequence": -1}], "lineage_hash": "bad"}]
+  }
+}
