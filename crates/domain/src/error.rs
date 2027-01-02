@@ -18,6 +18,7 @@ pub enum ErrorCode {
     CandidateRevisionMismatch,
     EvidenceImmutable,
     ProcessTimeout,
+    Cancelled,
     ExecutionFailed,
     PromotionGateFailed,
 }
@@ -37,6 +38,7 @@ impl ErrorCode {
             Self::CandidateRevisionMismatch => "candidate_revision_mismatch",
             Self::EvidenceImmutable => "evidence_immutable",
             Self::ProcessTimeout => "process_timeout",
+            Self::Cancelled => "cancelled",
             Self::ExecutionFailed => "execution_failed",
             Self::PromotionGateFailed => "promotion_gate_failed",
         }

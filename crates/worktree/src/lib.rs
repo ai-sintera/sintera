@@ -168,6 +168,115 @@ impl Worktree {
         Ok(revision.to_owned())
     }
 
+    /// Canonical metadata directories for read-only native Git inspection. Both paths must remain
+    /// inside the originating repository's real `.git` directory; arbitrary gitfile redirection fails.
+    pub fn git_metadata_paths(&self) -> DomainResult<(PathBuf, PathBuf)> {
+        let control = self.path.join(".git");
+        let metadata = fs::symlink_metadata(&control).map_err(|_| {
+            DomainError::new(
+                ErrorCode::PolicyDenied,
+                "worktree Git control file is unavailable",
+            )
+        })?;
+        if metadata.file_type().is_symlink() || !metadata.is_file() || metadata.len() > 4096 {
+            return Err(DomainError::new(
+                ErrorCode::PolicyDenied,
+                "worktree Git control path must be a bounded regular file",
+            ));
+        }
+        let control = fs::read_to_string(&control).map_err(|_| {
+            DomainError::new(
+                ErrorCode::PolicyDenied,
+                "worktree Git control file is unreadable",
+            )
+        })?;
+        let mut lines = control.lines();
+        let target = lines
+            .next()
+            .and_then(|line| line.strip_prefix("gitdir: "))
+            .filter(|target| !target.is_empty())
+            .ok_or_else(|| {
+                DomainError::new(
+                    ErrorCode::PolicyDenied,
+                    "worktree Git control file is malformed",
+                )
+            })?;
+        if lines.next().is_some() {
+            return Err(DomainError::new(
+                ErrorCode::PolicyDenied,
+                "worktree Git control file contains ambiguous redirection",
+            ));
+        }
+        let target = PathBuf::from(target);
+        let target = if target.is_absolute() {
+            target
+        } else {
+            self.path.join(target)
+        };
+        let repository_git = self.repository.join(".git").canonicalize().map_err(|_| {
+            DomainError::new(
+                ErrorCode::PolicyDenied,
+                "repository Git metadata is unavailable",
+            )
+        })?;
+        let git_dir = target.canonicalize().map_err(|_| {
+            DomainError::new(
+                ErrorCode::PolicyDenied,
+                "worktree Git directory is unavailable",
+            )
+        })?;
+        let common_source = git_dir.join("commondir");
+        let common_dir = if common_source.exists() {
+            let common = fs::read_to_string(common_source).map_err(|_| {
+                DomainError::new(
+                    ErrorCode::PolicyDenied,
+                    "worktree common directory is unreadable",
+                )
+            })?;
+            let mut lines = common.lines();
+            let common = lines
+                .next()
+                .filter(|line| !line.is_empty())
+                .ok_or_else(|| {
+                    DomainError::new(
+                        ErrorCode::PolicyDenied,
+                        "worktree common directory is malformed",
+                    )
+                })?;
+            if lines.next().is_some() {
+                return Err(DomainError::new(
+                    ErrorCode::PolicyDenied,
+                    "worktree common directory is ambiguous",
+                ));
+            }
+            let common = PathBuf::from(common);
+            if common.is_absolute() {
+                common
+            } else {
+                git_dir.join(common)
+            }
+        } else {
+            git_dir.clone()
+        };
+        let common_dir = common_dir.canonicalize().map_err(|_| {
+            DomainError::new(
+                ErrorCode::PolicyDenied,
+                "worktree common Git directory is unavailable",
+            )
+        })?;
+        if !git_dir.is_dir()
+            || !common_dir.is_dir()
+            || !git_dir.starts_with(&repository_git)
+            || !common_dir.starts_with(&repository_git)
+        {
+            return Err(DomainError::new(
+                ErrorCode::PolicyDenied,
+                "worktree Git metadata escaped its originating repository",
+            ));
+        }
+        Ok((git_dir, common_dir))
+    }
+
     pub fn patch_from_base(&self) -> DomainResult<String> {
         let output = git(
             &self.path,

@@ -1,10 +1,11 @@
 # Evidence: Real Local Execution
 
 **Scope**: Issue #29 specification/architecture/threat-model artifacts and future real-execution evidence
-**Status**: Issue #29 design and issue #12 offline implementation, compatibility, budget, and scoped
-security evidence passed. Separately authorized G1 execution is tracked as T604 in issue #38 under ADR-008;
-it is UNRUN and no live-provider success is claimed. All downstream runtime, security-assembled, and dogfood
-checks remain pending. Required remote PR CI is a separate delivery gate.
+**Status**: Issue #29 design plus issue #12 provider-gateway and issue #13 native-tool offline
+implementation, compatibility, and scoped security evidence passed. Separately authorized G1 execution is
+tracked as T604 in issue #38 under ADR-008; it is UNRUN and no live-provider success is claimed. Iterative
+loop, evaluator, delivery, durable-checkpoint, observability, assembled-security, and dogfood checks remain
+pending their owning issues. Required remote PR CI is a separate delivery gate.
 
 This file records only executed checks and actual outcomes. A pending section is a planned evidence anchor,
 not a pass. Completed MVP evidence remains exclusively in `specs/001-mvp/evidence.md` and is not rewritten.
@@ -175,9 +176,94 @@ not a pass. Completed MVP evidence remains exclusively in `specs/001-mvp/evidenc
 Executed scoped results are recorded above; later iterative/evaluator/adversarial and observability evidence
 remains pending #30/#31/#34/#15.
 
-## Native tools (pending #13)
+## Native tools (issue #13; scoped offline implementation pass)
 
-Pending FR-009–FR-013 registry/policy/path/process/approval results and SC-002–SC-005 scoped results.
+### Test-first and remediation record
+
+- The initial `cargo test -p sintera-tools --tests` compiled the new fixtures against the absent API and
+  failed with unresolved `sintera_tools` and shared policy imports. This established the expected failing
+  gate; it was not counted as a pass. The first shell attempt also lacked Cargo on `PATH`, so the recorded
+  compile-failure run used `/var/lib/bb/.cargo/bin/cargo` explicitly.
+- The first command launch exposed an implementation defect: Landlock directory-only remove rights were
+  attached to regular files and the kernel rejected the ruleset with `EINVAL`. File rules now carry only
+  applicable read/write/truncate rights. Separate command mounts exclude the Git control file and a bounded
+  pre-launch/execution scan denies existing denied names, links, and hard-link aliases.
+- Fixture defects were corrected without weakening assertions: approval lifetime is checked against its
+  policy at registration rather than by policy-independent `seal`; cancellation now waits for a descendant
+  PID before cancelling; the non-UTF8 command fixture allows normal Rust harness output within its bound.
+  Intermediate clippy findings were fixed and the complete lint gate rerun.
+- Scoped Converge found that list initially truncated only after full directory enumeration. T605 moved
+  `max_entries + 1` termination, a 4,096 raw-entry cap, cancellation, and monotonic deadline checks into the
+  shared iterator used by list/search. A 128-entry/max-2 integration fixture and deterministic expired-
+  deadline timeout fixture passed; no downstream task was added by convergence. A follow-up scoped Converge
+  rechecked T111–T113/T605, FR-009–FR-013, scoped success criteria, ADR-002, and all eight constitution
+  principles with zero remaining findings and left `tasks.md` unchanged.
+- Final focused command: `cargo test -p sintera-tools --all-targets --locked`.
+  Result: **32/32 passed** across registry/contracts, audit/retry, filesystem/Git/coding-loop, command,
+  and approval suites. Shared no-op fixture entry points included by integration harnesses are included in
+  this count; no test was ignored.
+
+### FR-009–FR-013 / SC-002–SC-005 scoped results
+
+- **Registry and contracts**: exactly eight v1 definitions (`list`, `read`, `search`, `write`, `patch`,
+  `git_inspect`, `git_diff`, `command`) have bounded input/output schemas, side-effect metadata, timeout,
+  output limit, and verified content hash. Unknown tools/versions/fields, malformed calls, and wrong or
+  oversized arguments fail before dispatch. Public API conversion runs every input schema through Model
+  Gateway strict preflight; its integration test returned all eight definitions with no MCP/provider setup.
+- **Policy and audit**: allowed execution records `tool.call.evaluated` before
+  `tool.call.intent_recorded`, then `tool.call.completed`; denied execution has evaluated/completed and no
+  intent. Events form a verified sequence/hash chain and carry hashes, stable reasons, attempt/retry and
+  replay identities rather than raw file content. A deterministic read-only fault recorded retry and
+  succeeded on attempt 2; mutation retries are not enabled. Exact idempotent replay did not rewrite or add
+  a second intent, and conflicting idempotency is denied.
+- **Filesystem and Git**: valid, invalid, oversized, non-UTF8, absolute, traversal, `.git`, credential-name,
+  unsafe-name, symlink, hard-link, cancellation, and substituted-root fixtures returned bounded stable
+  outcomes. Descriptor-relative `openat2` uses beneath/no-symlink/no-xdev resolution. Atomic same-directory
+  temporary writes plus `renameat2` preserve outside bytes during executed symlink and hard-link races;
+  new targets use `RENAME_NOREPLACE`. The no-MCP coding fixture completed seven rounds—list, read, write,
+  patch, bounded search, Git status, and Git diff—and produced the expected real worktree diff.
+- **Commands and credentials**: executable path/hash and fixed argv are checked before launch and again at
+  execution; dynamic JSON-to-argv schemas are denied. Children use `env_clear` plus explicit allowed
+  variables. A fake provider canary in the parent appeared in zero child environments and audit events;
+  no real credential was used. Kernel fixtures denied socket creation, outside read/write, and Git-control
+  reads. Existing denied-name files blocked commands before intent. Output flood and non-UTF8 output were
+  bounded stable failures.
+- **Lifetime**: timeout, externally triggered cancellation, and early leader exit each terminated the whole
+  process group. `/proc` checks found no live descendant (only absent or reaped/zombie entries), readers
+  joined within their declared bounds, and no cancellation/timeout was reported as success.
+- **Approval**: one exact approved grant authorized one matching action. Modified request bytes, replay,
+  expiry, denied decision, cross-run/session/generation/candidate/policy bindings, executor-self operator,
+  tampered hash, and overlong lifetime were denied. Two concurrent dispatches produced exactly one success
+  and one execution intent. Injected intent-record failure caused no write and left the grant consumed so
+  replay could not execute it. This is scoped consumption-failure evidence, not durable restart/checkpoint
+  evidence.
+
+### Regression and architecture gates
+
+- Final `cargo test --workspace --all-features --locked` discovered 193 tests: **192 passed, 1 ignored,
+  0 failed**. The only ignored test is the separately authorized G1 OpenAI smoke; it was not run and no
+  live-provider result is claimed.
+- `cargo fmt --all --check` and `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`
+  passed after final remediation. `cargo check --workspace --locked`, `uv lock --check`, and script syntax
+  checks passed.
+- `./scripts/validate-sdd` passed all 42 contracts across two features, including architecture imports and
+  FR/SC traceability. `uv run --frozen --group sdd python -I -m unittest discover -s tests -v` passed 53/53.
+- Locked CLI and SkillOpt fixture builds plus `validate_local_execution.py`, `validate_verification.py`, and
+  `validate_skillopt.py` passed: T020 hashes/redaction, T030 candidate/event/evidence replay, and all eight
+  optimizer modes/nine immutable decisions remain intact.
+
+### Scoped limitations
+
+- `MemoryAudit` proves event ordering and hash semantics for offline fixtures. Real iterative composition
+  must supply the durable control-plane `AuditSink` in #30; process-restart reconciliation and uncertain
+  non-idempotent outcomes remain #14. No such durable recovery is claimed here.
+- Fixed commands have a declared 4,096-entry/32-depth pre-launch filesystem scan; larger or changing trees
+  fail closed. Dynamic argument mapping and MCP connectors are not implemented. These bounds are deliberate
+  initial compatibility limits, not permission for arbitrary shell commands.
+- ATK-003–008/010/011 received scoped native-boundary coverage, but the assembled #34 matrix and final
+  trajectory/evidence/observability canary gates remain pending. Live provider smoke was not requested or
+  run by #13; ordinary tests leave it ignored and no provider spend occurred.
+
 
 ## Iterative loop and limits (pending #30)
 
@@ -227,9 +313,10 @@ and independent verdict with exact source/artifact hashes.
 
 ## Known limitations
 
-- Issue #12 implements the provider-neutral gateway and one production OpenAI adapter, but not the iterative
-  agent loop, native Tool Gateway, real evaluators, repair, delivery, checkpoints, observability, or dogfood.
-  Those remain with their downstream issues and are not claimed by the scoped offline evidence.
+- Issues #12/#13 implement the provider-neutral gateway, one production OpenAI adapter, and scoped native
+  Tool Gateway, but not the iterative agent loop, real evaluators, repair, delivery, checkpoints,
+  observability, or dogfood. Those remain with their downstream issues and are not claimed by the scoped
+  offline evidence.
 - Public provider documentation and exact reqwest tag/transitive lock/licenses were reviewed without a live
   API request. The G1 live smoke remains UNRUN and is owned by issue #38/T604 under ADR-008; exact
   OpenTelemetry dependencies remain a #15 research gate.

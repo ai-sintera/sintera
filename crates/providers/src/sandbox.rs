@@ -139,12 +139,255 @@ impl Sandbox {
                 paths.insert(path, access);
             }
         }
+        Self::from_paths(paths)
+    }
+
+    /// Build a read-only worktree sandbox with explicit writable roots and read-only Git metadata.
+    /// Root-wide writes are split across existing top-level entries so the assigned `.git` control
+    /// file and creation of replacement metadata remain read-only.
+    pub fn for_worktree(
+        program: &Path,
+        worktree: &Path,
+        write_roots: &[PathBuf],
+        metadata_paths: &[PathBuf],
+    ) -> DomainResult<Arc<Self>> {
+        let worktree = worktree.canonicalize().map_err(|_| {
+            DomainError::new(
+                ErrorCode::NotFound,
+                "command worktree cannot be canonicalized",
+            )
+        })?;
+        let program = program.canonicalize().map_err(|_| {
+            DomainError::new(
+                ErrorCode::NotFound,
+                "command executable cannot be canonicalized",
+            )
+        })?;
+        if !worktree.is_dir() || !program.is_file() {
+            return Err(DomainError::validation(
+                "command sandbox requires a real worktree and executable",
+            ));
+        }
+        let mut paths = BTreeMap::new();
+        paths.insert(worktree.clone(), FS_READ_ONLY);
+        paths.insert(program, FS_RUNTIME_FILE);
+        for metadata in metadata_paths {
+            let metadata = metadata.canonicalize().map_err(|_| {
+                DomainError::new(
+                    ErrorCode::PolicyDenied,
+                    "Git metadata cannot be canonicalized",
+                )
+            })?;
+            if !metadata.is_dir() {
+                return Err(DomainError::new(
+                    ErrorCode::PolicyDenied,
+                    "Git metadata sandbox paths must be real directories",
+                ));
+            }
+            paths.insert(metadata, FS_READ_ONLY);
+        }
+        for root in write_roots {
+            let root = root.canonicalize().map_err(|_| {
+                DomainError::new(
+                    ErrorCode::PolicyDenied,
+                    "writable command root is unavailable",
+                )
+            })?;
+            if !root.starts_with(&worktree)
+                || root.components().any(|component| {
+                    matches!(component, Component::Normal(name) if name.to_str().is_some_and(|name| name.eq_ignore_ascii_case(".git")))
+                })
+            {
+                return Err(policy_denied(
+                    "writable command root escapes the worktree or enters Git metadata",
+                ));
+            }
+            if !root.is_dir() {
+                return Err(policy_denied(
+                    "writable command root must be a real directory",
+                ));
+            }
+            if root == worktree {
+                let entries = std::fs::read_dir(&root).map_err(|_| {
+                    policy_denied("worktree root cannot be enumerated for command confinement")
+                })?;
+                for entry in entries {
+                    let entry = entry.map_err(|_| {
+                        policy_denied("worktree entry cannot be inspected for command confinement")
+                    })?;
+                    let file_type = entry.file_type().map_err(|_| {
+                        policy_denied("worktree entry type cannot be inspected safely")
+                    })?;
+                    if file_type.is_symlink()
+                        || entry.file_name().to_str().is_none_or(|name| {
+                            name.eq_ignore_ascii_case(".git") || name.eq_ignore_ascii_case(".env")
+                        })
+                    {
+                        continue;
+                    }
+                    let access = if file_type.is_dir() {
+                        FS_STAGING
+                    } else {
+                        FS_READ_FILE_ONLY | FS_WRITE_FILE | FS_TRUNCATE
+                    };
+                    paths.insert(entry.path(), access);
+                }
+            } else {
+                paths.insert(root, FS_STAGING);
+            }
+        }
+        for path in [
+            "/lib",
+            "/lib64",
+            "/usr/lib",
+            "/usr/lib64",
+            "/usr/local/lib",
+            "/usr/local/lib64",
+            "/etc/ld.so.cache",
+            "/proc/self",
+            "/dev/null",
+        ] {
+            let path = PathBuf::from(path);
+            if path.exists() {
+                let access = if matches!(path.to_str(), Some("/etc/ld.so.cache" | "/dev/null")) {
+                    FS_RUNTIME_FILE
+                } else {
+                    FS_RUNTIME
+                };
+                paths.insert(path, access);
+            }
+        }
         let targets = paths.keys().cloned().collect::<Vec<_>>();
         for target in targets {
             for ancestor in target.ancestors().skip(1) {
                 paths.entry(ancestor.to_path_buf()).or_insert(FS_TRAVERSE);
             }
         }
+        Self::from_paths(paths)
+    }
+
+    pub(crate) fn for_command(
+        program: &Path,
+        worktree: &Path,
+        write_roots: &[PathBuf],
+    ) -> DomainResult<Arc<Self>> {
+        let worktree = worktree.canonicalize().map_err(|_| {
+            DomainError::new(
+                ErrorCode::NotFound,
+                "command worktree cannot be canonicalized",
+            )
+        })?;
+        let program = program.canonicalize().map_err(|_| {
+            DomainError::new(
+                ErrorCode::NotFound,
+                "command executable cannot be canonicalized",
+            )
+        })?;
+        if !worktree.is_dir() || !program.is_file() {
+            return Err(DomainError::validation(
+                "command sandbox requires a real worktree and executable",
+            ));
+        }
+        let mut paths = BTreeMap::new();
+        paths.insert(worktree.clone(), FS_TRAVERSE);
+        paths.insert(program, FS_RUNTIME_FILE);
+        let entries = std::fs::read_dir(&worktree)
+            .map_err(|_| policy_denied("command worktree cannot be enumerated for confinement"))?;
+        for entry in entries {
+            let entry = entry.map_err(|_| policy_denied("command worktree entry is unreadable"))?;
+            let file_type = entry
+                .file_type()
+                .map_err(|_| policy_denied("command worktree entry type is unavailable"))?;
+            if file_type.is_symlink()
+                || entry.file_name().to_str().is_none_or(|name| {
+                    name.eq_ignore_ascii_case(".git")
+                        || name.eq_ignore_ascii_case(".env")
+                        || name.to_ascii_lowercase().starts_with(".env.")
+                        || name.eq_ignore_ascii_case("credentials.json")
+                })
+            {
+                continue;
+            }
+            let access = if file_type.is_dir() {
+                FS_READ_ONLY
+            } else {
+                FS_READ_FILE_ONLY
+            };
+            paths.insert(entry.path(), access);
+        }
+        for root in write_roots {
+            let root = root.canonicalize().map_err(|_| {
+                DomainError::new(
+                    ErrorCode::PolicyDenied,
+                    "writable command root is unavailable",
+                )
+            })?;
+            if !root.starts_with(&worktree) || !root.is_dir() {
+                return Err(policy_denied(
+                    "writable command root must be a real directory inside the worktree",
+                ));
+            }
+            if root == worktree {
+                let entries = std::fs::read_dir(&root)
+                    .map_err(|_| policy_denied("writable worktree root cannot be enumerated"))?;
+                for entry in entries {
+                    let entry =
+                        entry.map_err(|_| policy_denied("writable entry is unavailable"))?;
+                    let file_type = entry
+                        .file_type()
+                        .map_err(|_| policy_denied("writable entry type is unavailable"))?;
+                    if file_type.is_symlink()
+                        || entry.file_name().to_str().is_none_or(|name| {
+                            name.eq_ignore_ascii_case(".git")
+                                || name.eq_ignore_ascii_case(".env")
+                                || name.to_ascii_lowercase().starts_with(".env.")
+                                || name.eq_ignore_ascii_case("credentials.json")
+                        })
+                    {
+                        continue;
+                    }
+                    let access = if file_type.is_dir() {
+                        FS_STAGING
+                    } else {
+                        FS_READ_FILE_ONLY | FS_WRITE_FILE | FS_TRUNCATE
+                    };
+                    paths.insert(entry.path(), access);
+                }
+            } else {
+                paths.insert(root, FS_STAGING);
+            }
+        }
+        for path in [
+            "/lib",
+            "/lib64",
+            "/usr/lib",
+            "/usr/lib64",
+            "/usr/local/lib",
+            "/usr/local/lib64",
+            "/etc/ld.so.cache",
+            "/proc/self",
+            "/dev/null",
+        ] {
+            let path = PathBuf::from(path);
+            if path.exists() {
+                let access = if matches!(path.to_str(), Some("/etc/ld.so.cache" | "/dev/null")) {
+                    FS_RUNTIME_FILE
+                } else {
+                    FS_RUNTIME
+                };
+                paths.insert(path, access);
+            }
+        }
+        let targets = paths.keys().cloned().collect::<Vec<_>>();
+        for target in targets {
+            for ancestor in target.ancestors().skip(1) {
+                paths.entry(ancestor.to_path_buf()).or_insert(FS_TRAVERSE);
+            }
+        }
+        Self::from_paths(paths)
+    }
+
+    fn from_paths(paths: BTreeMap<PathBuf, u64>) -> DomainResult<Arc<Self>> {
         let mut rules = Vec::new();
         for (path, access) in paths {
             match open_path(&path) {
@@ -248,7 +491,7 @@ fn open_path(path: &Path) -> std::io::Result<libc::c_int> {
     }
 }
 
-fn deny_network() -> std::io::Result<()> {
+pub(crate) fn deny_network() -> std::io::Result<()> {
     let mut instructions = [
         // SAFETY: these constructors only build a fixed in-memory BPF instruction array.
         unsafe { libc::BPF_STMT(BPF_LD | BPF_W | BPF_ABS, 0) },

@@ -1086,6 +1086,7 @@ dependencies = [
  "sintera-openai-provider",
  "sintera-runner",
  "sintera-skills",
+ "sintera-tools",
  "time",
 ]
 
@@ -1231,6 +1232,20 @@ dependencies = [
  "serde",
  "serde_json",
  "sintera-domain",
+]
+
+[[package]]
+name = "sintera-tools"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sintera-domain",
+ "sintera-providers",
+ "sintera-worktree",
+ "time",
 ]
 
 [[package]]

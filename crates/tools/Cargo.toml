@@ -1,0 +1,18 @@
+[package]
+name = "sintera-tools"
+description = "Sintera native coding tools, canonical policy dispatch, approvals, and audit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+sintera-domain = { path = "../domain", version = "0.1.0" }
+sintera-providers = { path = "../providers", version = "0.1.0" }
+sintera-worktree = { path = "../worktree", version = "0.1.0" }
+libc = "=0.2.192"
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+sha2 = "=0.10.9"
+time = { version = "=0.3.55", features = ["formatting", "parsing", "serde-well-known"] }

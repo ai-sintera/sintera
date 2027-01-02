@@ -8,7 +8,10 @@ use sintera_domain::{DomainError, ErrorCode, OffsetDateTime};
 pub use sintera_domain::{RunState, SkillManifest};
 use sintera_runner::{ExecutionOutcome, LocalExecutionConfig, Redactor, execute_deterministic};
 
+mod native_tools;
 mod real_provider;
+
+pub use native_tools::native_tool_definitions;
 
 pub use real_provider::{
     LiveSmokeAuthorization, ProviderSelection, RealProviderDocuments, RealProviderSmokeRequest,
