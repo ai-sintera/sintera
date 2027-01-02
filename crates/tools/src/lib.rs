@@ -20,5 +20,6 @@ pub use contracts::{
 };
 pub use error::{ToolError, ToolResult as ToolGatewayResult};
 pub use gateway::{RetryPolicy, ToolGateway};
+pub use process::{FixedCommandFailure, FixedCommandOutput, execute_evaluator_command};
 pub use registry::NativeToolRegistry;
 pub use sintera_providers::CancellationToken;

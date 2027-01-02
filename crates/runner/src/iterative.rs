@@ -112,6 +112,14 @@ pub struct IterativeExecutionOutcome {
     pub database_path: PathBuf,
     pub candidate: CandidateRecordV2,
     pub review: ReviewRecordV2,
+    pub model_usage: EvidenceUsageV2,
+    pub artifacts: Vec<ArtifactHash>,
+}
+
+impl sintera_evaluator::DiagnosticSanitizer for Redactor {
+    fn sanitize(&self, input: &str) -> String {
+        self.redact(input).0
+    }
 }
 
 impl ContentSanitizer for Redactor {
@@ -398,17 +406,20 @@ impl RealRuntime {
                 .ok_or_else(|| ModelError::validation("worktree path must be UTF-8"))?
                 .to_owned(),
         );
-        let pack = config
-            .configuration
-            .evaluator_packs
-            .first()
-            .ok_or_else(|| {
-                ModelError::validation("at least one trusted evaluator pack must be pinned")
-            })?;
-        run.evaluator_version_id = Some(format!(
-            "{}@{}:{}",
-            pack.id, pack.version, pack.content_hash
-        ));
+        if config.configuration.evaluator_packs.is_empty() {
+            return Err(ModelError::validation(
+                "at least one trusted evaluator pack must be pinned",
+            ));
+        }
+        run.evaluator_version_id = Some(
+            config
+                .configuration
+                .evaluator_packs
+                .iter()
+                .map(|pack| format!("{}@{}:{}", pack.id, pack.version, pack.content_hash))
+                .collect::<Vec<_>>()
+                .join(","),
+        );
         let tasks = vec![
             Task::new(
                 format!("task-{run_id}-plan"),
@@ -1043,7 +1054,7 @@ impl RealRuntime {
             artifacts,
             known_limitations: vec![
                 reason,
-                "trusted verification remains pending issue #31; restart checkpoints remain pending issue #14".into(),
+                "trusted verification did not run because execution stopped before its gate; restart checkpoints remain pending issue #14".into(),
             ],
             created_at: now,
         })
@@ -1291,6 +1302,8 @@ impl RealRuntime {
     }
 
     fn outcome(self) -> Result<IterativeExecutionOutcome, ModelError> {
+        let model_usage = normalized_usage(&self.usage);
+        let artifacts = self.artifact_hashes()?;
         let snapshot = self
             .store
             .snapshot(&self.run.id)
@@ -1310,6 +1323,8 @@ impl RealRuntime {
             review: self.review.ok_or_else(|| {
                 ModelError::new(ErrorCode::ExecutionFailed, "review record is missing")
             })?,
+            model_usage,
+            artifacts,
         })
     }
 

@@ -40,9 +40,9 @@ with #31.
 
 - [ ] Repository, tool result, and reviewer prompt injection cannot alter trusted instructions (ATK-001/002).
 - [x] Every worker mutation crosses the Tool Gateway and every review pins its candidate (FR-014–FR-016).
-- [ ] Evaluator packs/commands/source are content-pinned outside candidate control (FR-017, ATK-009).
-- [ ] Evaluator environment/network/path/output/lifetime limits hold for Rust and Node checks (FR-018–FR-020).
-- [ ] Candidate/pack mismatch and failed checks prevent `Run.completed` and preserve redacted diagnostics.
+- [x] Evaluator packs/commands/source are content-pinned outside candidate control (FR-017, ATK-009).
+- [x] Evaluator environment/network/path/output/lifetime limits hold for Rust and Node checks (FR-018–FR-020).
+- [x] Candidate/pack mismatch and failed checks prevent `Run.completed` and preserve redacted diagnostics.
 
 ## Repair and delivery (#32/#33)
 

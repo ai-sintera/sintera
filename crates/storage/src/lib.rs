@@ -12,6 +12,7 @@ use std::{
 
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::Value;
 use sintera_domain::{
     AgentSession, AgentSessionState, DomainError, ErrorCode, Event, Lease, LeaseReleaseReason,
     NewEvent, OffsetDateTime, Run, RunState, SCHEMA_VERSION, Task, TaskState,
@@ -871,60 +872,8 @@ fn validate_completed_evidence(event: &Event, run: &Run) -> StorageResult<()> {
         .get("evidence_content_hash")
         .and_then(|value| value.as_str());
     let valid_structure = evidence.is_some_and(|evidence| {
-        let checks = evidence.get("checks").and_then(|value| value.as_array());
-        let review = evidence.get("review").and_then(|value| value.as_object());
-        evidence
-            .get("schema_version")
-            .and_then(|value| value.as_str())
-            == Some("1.0")
-            && evidence.get("run_id").and_then(|value| value.as_str()) == Some(run.id.as_str())
-            && evidence
-                .get("base_revision")
-                .and_then(|value| value.as_str())
-                == Some(run.base_revision.as_str())
-            && evidence
-                .get("candidate_revision")
-                .and_then(|value| value.as_str())
-                == Some(candidate)
-            && evidence
-                .get("terminal_state")
-                .and_then(|value| value.as_str())
-                == Some("completed")
-            && evidence
-                .get("content_hash")
-                .and_then(|value| value.as_str())
-                .is_some_and(|hash| {
-                    hash.len() == 64
-                        && hash
-                            .bytes()
-                            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-                })
-            && checks.is_some_and(|checks| {
-                !checks.is_empty()
-                    && checks.iter().all(|check| {
-                        check
-                            .get("candidate_revision")
-                            .and_then(|value| value.as_str())
-                            == Some(candidate)
-                            && check.get("status").and_then(|value| value.as_str())
-                                == Some("passed")
-                    })
-            })
-            && review.is_some_and(|review| {
-                review
-                    .get("candidate_revision")
-                    .and_then(|value| value.as_str())
-                    == Some(candidate)
-                    && review.get("decision").and_then(|value| value.as_str()) == Some("approved")
-                    && review
-                        .get("generation")
-                        .and_then(|value| value.as_u64())
-                        .is_some_and(|generation| generation > 0)
-            })
-            && evidence
-                .get("artifacts")
-                .and_then(|value| value.as_array())
-                .is_some_and(|artifacts| !artifacts.is_empty())
+        valid_completed_evidence_v1(evidence, run, candidate)
+            || valid_completed_evidence_v2(evidence, run, candidate)
     });
     if event.event_type != "verification.completed"
         || event.candidate_revision.as_deref() != Some(candidate)
@@ -936,6 +885,140 @@ fn validate_completed_evidence(event: &Event, run: &Run) -> StorageResult<()> {
         ));
     }
     Ok(())
+}
+
+fn valid_completed_evidence_v1(
+    evidence: &serde_json::Map<String, Value>,
+    run: &Run,
+    candidate: &str,
+) -> bool {
+    let checks = evidence.get("checks").and_then(|value| value.as_array());
+    let review = evidence.get("review").and_then(|value| value.as_object());
+    evidence
+        .get("schema_version")
+        .and_then(|value| value.as_str())
+        == Some("1.0")
+        && evidence.get("run_id").and_then(|value| value.as_str()) == Some(run.id.as_str())
+        && evidence
+            .get("base_revision")
+            .and_then(|value| value.as_str())
+            == Some(run.base_revision.as_str())
+        && evidence
+            .get("candidate_revision")
+            .and_then(|value| value.as_str())
+            == Some(candidate)
+        && evidence
+            .get("terminal_state")
+            .and_then(|value| value.as_str())
+            == Some("completed")
+        && evidence
+            .get("content_hash")
+            .and_then(|value| value.as_str())
+            .is_some_and(valid_hash)
+        && checks.is_some_and(|checks| {
+            !checks.is_empty()
+                && checks.iter().all(|check| {
+                    check
+                        .get("candidate_revision")
+                        .and_then(|value| value.as_str())
+                        == Some(candidate)
+                        && check.get("status").and_then(|value| value.as_str()) == Some("passed")
+                })
+        })
+        && review.is_some_and(|review| {
+            review
+                .get("candidate_revision")
+                .and_then(|value| value.as_str())
+                == Some(candidate)
+                && review.get("decision").and_then(|value| value.as_str()) == Some("approved")
+                && review
+                    .get("generation")
+                    .and_then(|value| value.as_u64())
+                    .is_some_and(|generation| generation > 0)
+        })
+        && evidence
+            .get("artifacts")
+            .and_then(|value| value.as_array())
+            .is_some_and(|artifacts| !artifacts.is_empty())
+}
+
+fn valid_completed_evidence_v2(
+    evidence: &serde_json::Map<String, Value>,
+    run: &Run,
+    candidate: &str,
+) -> bool {
+    let checks = evidence.get("checks").and_then(|value| value.as_array());
+    let reviews = evidence.get("reviews").and_then(|value| value.as_array());
+    let candidates = evidence
+        .get("candidates")
+        .and_then(|value| value.as_array());
+    evidence
+        .get("schema_version")
+        .and_then(|value| value.as_str())
+        == Some("2.0")
+        && evidence.get("run_id").and_then(|value| value.as_str()) == Some(run.id.as_str())
+        && evidence
+            .get("base_revision")
+            .and_then(|value| value.as_str())
+            == Some(run.base_revision.as_str())
+        && evidence
+            .get("current_candidate")
+            .and_then(|value| value.as_str())
+            == Some(candidate)
+        && evidence
+            .get("terminal_state")
+            .and_then(|value| value.as_str())
+            == Some("completed")
+        && evidence
+            .get("content_hash")
+            .and_then(|value| value.as_str())
+            .is_some_and(valid_hash)
+        && checks.is_some_and(|checks| {
+            !checks.is_empty()
+                && checks.iter().all(|check| {
+                    check
+                        .get("candidate_revision")
+                        .and_then(|value| value.as_str())
+                        == Some(candidate)
+                        && check.get("status").and_then(|value| value.as_str()) == Some("passed")
+                })
+        })
+        && reviews.is_some_and(|reviews| {
+            reviews.iter().any(|review| {
+                review
+                    .get("candidate_revision")
+                    .and_then(|value| value.as_str())
+                    == Some(candidate)
+                    && review.get("decision").and_then(|value| value.as_str()) == Some("approved")
+                    && review
+                        .get("reviewer_session_id")
+                        .and_then(|value| value.as_str())
+                        .is_some_and(|identity| !identity.is_empty())
+            })
+        })
+        && candidates.is_some_and(|candidates| {
+            candidates.iter().any(|record| {
+                record
+                    .get("candidate_revision")
+                    .and_then(|value| value.as_str())
+                    == Some(candidate)
+                    && record
+                        .get("verification_state")
+                        .and_then(|value| value.as_str())
+                        == Some("verified")
+            })
+        })
+        && evidence
+            .get("artifacts")
+            .and_then(|value| value.as_array())
+            .is_some_and(|artifacts| !artifacts.is_empty())
+}
+
+fn valid_hash(hash: &str) -> bool {
+    hash.len() == 64
+        && hash
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn ordered_tasks(tasks: &[Task]) -> StorageResult<Vec<&Task>> {

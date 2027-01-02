@@ -77,8 +77,8 @@ Expected: one real OpenAI Responses call through public API composition with pro
 usage, latency, and priced cost metadata. Missing inputs leave G1 explicitly unrun. Live acceptance is
 tracked separately in issue #38 (T604, ADR-008); an offline-only #12 delivery must not claim this evidence.
 The existing `sintera run --provider openai --config ...` selection uses this same composition. Issue #30
-connects it to the iterative runner without adding any deterministic-provider fallback; trusted evaluator
-finalization remains issue #31 and is never represented as a successful completed run.
+connects it to the iterative runner without adding any deterministic-provider fallback. Issue #31 adds trusted
+evaluator finalization; the lower-level `execute_real_iterative` API still intentionally returns `verifying`.
 
 ## Issue #13: offline native tools, policy, process, and approval fixtures
 
@@ -118,10 +118,43 @@ EvidenceBundle 2.0. No case contacts OpenAI or requires a credential.
 Successful execution returns `Run.verifying` with trajectory v2 files, `patch.diff`, a candidate record, and a
 review bound to that exact revision. Pre-candidate planner/worker trajectories retain a nullable candidate;
 the reviewer trajectory contains the resulting candidate. The runner never fabricates trusted checks or a
-completed EvidenceBundle. `sintera run --provider openai` therefore stops with an explicit #31 finalization
-boundary after preserving a successful iterative candidate; callers needing the scoped result directly use
-`execute_real_iterative`. Failed and cancelled execution writes read-only `partial-evidence.json` and embeds
-the identical value/hash in the terminal run event.
+completed EvidenceBundle. Callers needing the scoped result directly use `execute_real_iterative`; public
+`run_real` and the CLI continue through issue #31 trusted checks. Failed and cancelled execution writes
+read-only `partial-evidence.json` and embeds the identical value/hash in the terminal run event.
+
+## Issue #31: offline trusted Rust/Node evaluator packs
+
+Run the real project and terminal evidence fixtures:
+
+```bash
+cargo test -p sintera-evaluator --test real_packs --locked -- --test-threads=1
+cargo test -p sintera-coordinator --test real_verification --locked -- --test-threads=1
+cargo test -p sintera-api --test real_provider \
+  public_run_composition_selects_only_exact_external_content_pinned_packs --locked -- --exact
+```
+
+The Rust fixture executes offline locked Cargo test, Clippy, check, and build. The Node fixture executes real
+Node test, syntax lint, public-interface typecheck, and build commands. Each check receives a fresh detached worktree at
+the candidate SHA and is removed afterward; uncommitted content in the worker worktree is not evaluated.
+Fixtures require the local pinned Rust toolchain (including Clippy) and Node, but no package download,
+provider credential, external network, or provider spend.
+
+Operator configuration selects packs by exact `id`, semantic `version`, and SHA-256 `content_hash`. Beside
+`run-configuration.json`, provide `evaluator-packs/<id>-<version>.json` and its declared source files. This
+directory must be outside the candidate repository and contain no symlink substitution. The manifest pins
+each absolute executable's SHA-256, fixed arguments, normalized working directory, explicit environment,
+`network=deny`, timeout, and output bytes. Unsupported commands, credential/loader environment entries,
+absolute/traversal paths, missing or modified sources, and hash mismatches fail before provider execution.
+For Rust packs, `TMPDIR=target` is the sole fixed relative temporary-directory setting; the evaluator resolves
+it to the fresh check worktree's canonical `target` directory. No other environment path substitution exists.
+
+Every result records run/candidate/pack/check/command identity, status, nullable exit code, bounded redacted
+diagnostics, raw-output SHA-256, timestamps, and its own content hash. Coordinator finalization writes
+read-only `evaluation-<check-id>.json` plus `evidence-v2.json` and embeds the identical bundle in the terminal
+verification event. A failed, denied, timed-out, or cancelled required check produces `Run.failed` with
+preserved diagnostics. Repeated finalization replays the exact artifacts without rerunning checks. The v1
+`fixture-checks` engine additionally requires the explicit deterministic fixture identity on the Run and is
+never a real evaluator fallback.
 
 ## Future live dogfooding (#35)
 

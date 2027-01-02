@@ -5,6 +5,7 @@ mod fixture_check;
 mod model;
 mod real;
 mod skill;
+mod trusted;
 
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
@@ -28,6 +29,12 @@ pub use real::{
     RepairDecisionReferenceV2, ReviewRecordV2, TrajectoryReferenceV2, prepare_partial_evidence,
 };
 pub use skill::{SkillEvaluationRequest, evaluate_skill};
+pub use trusted::{
+    CommandIdentity, DiagnosticSanitizer, EvaluatorCheckKind, EvaluatorResult, EvaluatorSourceHash,
+    ProjectKind, RealEvaluationReport, RealVerificationEngine, RealVerificationRequest,
+    TrustedEvaluator, TrustedEvaluatorCheck, TrustedEvaluatorPack, prepare_real_evidence,
+    verify_real_evidence,
+};
 
 use artifacts::{load_artifacts, read_artifact};
 use model::{candidate_mismatch, canonical_hash, validate_hex};
@@ -64,8 +71,9 @@ impl VerificationEngine for IndependentEvaluator {
         store: &Store,
         request: &VerificationRequest,
     ) -> DomainResult<EvaluationReport> {
-        validate_request_paths(request, true)?;
         let pack = fixture_evaluator_pack()?;
+        validate_fixture_run_identity(&request.run, &pack)?;
+        validate_request_paths(request, true)?;
         let (artifacts, review) = load_artifacts(
             &request.run,
             &request.tasks,
@@ -146,6 +154,7 @@ pub fn prepare_evidence(
         ));
     }
     let pack = fixture_evaluator_pack()?;
+    validate_fixture_run_identity(&request.run, &pack)?;
     let report = report.clone().normalized()?;
     if report.evaluator.id != pack.id
         || report.evaluator.version != pack.version
@@ -344,6 +353,7 @@ pub fn replay(store: &Store, run_id: &str, artifact_root: &Path) -> DomainResult
     }
     evidence.validate_structure()?;
     let pack = fixture_evaluator_pack()?;
+    validate_fixture_run_identity(&run, &pack)?;
     if evidence.evaluator.id != pack.id
         || evidence.evaluator.version != pack.version
         || evidence.evaluator.content_hash != pack.content_hash
@@ -397,6 +407,17 @@ fn reuse_prepared(root: &Path, expected: &EvidenceBundle) -> DomainResult<Eviden
         ));
     }
     Ok(existing)
+}
+
+fn validate_fixture_run_identity(run: &Run, pack: &EvaluatorPack) -> DomainResult<()> {
+    let expected = format!("{}@{}+{}", pack.id, pack.version, &pack.content_hash[..16]);
+    if run.evaluator_version_id.as_deref() != Some(expected.as_str()) {
+        return Err(DomainError::new(
+            ErrorCode::PolicyDenied,
+            "fixture evaluator requires an explicitly selected deterministic fixture run",
+        ));
+    }
+    Ok(())
 }
 
 fn recovery_references(events: &[Event], through_sequence: Option<u64>) -> Vec<RecoveryEvent> {

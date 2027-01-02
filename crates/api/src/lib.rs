@@ -3,16 +3,21 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use sintera_coordinator::{Coordinator, Finalization, VerificationRequest};
+use sintera_coordinator::{Coordinator, Finalization, RealFinalization, VerificationRequest};
 use sintera_domain::{DomainError, ErrorCode, OffsetDateTime};
-pub use sintera_domain::{RunState, SkillManifest};
+pub use sintera_domain::{Run, RunState, SkillManifest};
+use sintera_evaluator::{RealVerificationRequest, TrajectoryReferenceV2, TrustedEvaluator};
 use sintera_runner::{
     ExecutionOutcome, IterativeExecutionConfig, IterativeExecutionOutcome, LocalExecutionConfig,
     Redactor, execute_deterministic, execute_iterative,
 };
 
+mod evaluator;
 mod native_tools;
 mod real_provider;
+
+pub use evaluator::compose_real_evaluator_packs;
+pub use sintera_evaluator::TrustedEvaluatorPack;
 
 pub use native_tools::native_tool_definitions;
 
@@ -33,6 +38,12 @@ pub struct ExecuteLocalRequest {
 pub struct RunLocalOutcome {
     pub execution: ExecutionOutcome,
     pub finalization: Finalization,
+}
+
+#[derive(Debug)]
+pub struct RealRunLocalOutcome {
+    pub execution: IterativeExecutionOutcome,
+    pub finalization: RealFinalization,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -114,8 +125,8 @@ pub fn execute(request: ExecuteLocalRequest) -> Result<ExecutionOutcome, ApiErro
     .map_err(Into::into)
 }
 
-/// Execute the real planner/worker/reviewer loop through explicit OpenAI composition. The returned
-/// candidate is still `verifying`: trusted evaluator packs and terminal success evidence land in #31.
+/// Execute only the planner/worker/reviewer loop through explicit OpenAI composition. The returned
+/// candidate remains `verifying`; `run_real` adds the independently selected trusted evaluator gate.
 pub fn execute_real_iterative(
     repository: PathBuf,
     brief: String,
@@ -143,6 +154,68 @@ pub fn execute_real_iterative(
     .map_err(ApiError::from_model)
 }
 
+/// Run real iterative execution and independently selected evaluator packs to a terminal decision.
+/// Pack admission completes before provider construction, so invalid packs cannot cause provider spend.
+pub fn run_real(request: ExecuteLocalRequest) -> Result<RealRunLocalOutcome, ApiError> {
+    if request.brief.trim().is_empty() {
+        return Err(ApiError {
+            code: ErrorCode::ContractValidationFailed,
+            message: "run brief must be nonempty".to_owned(),
+        });
+    }
+    let ProviderSelection::OpenAi { configuration } = &request.provider else {
+        return Err(ApiError {
+            code: ErrorCode::PolicyDenied,
+            message: "provider_not_configured: run_real requires explicit OpenAI selection; use run for the deterministic fixture".into(),
+        });
+    };
+    let documents = RealProviderDocuments::load(configuration).map_err(ApiError::from_model)?;
+    let packs =
+        compose_real_evaluator_packs(configuration, &request.repository, &documents.configuration)?;
+    let execution = execute_real_iterative(request.repository, request.brief, &documents)?;
+    let artifact_root = execution
+        .artifact_paths
+        .first()
+        .and_then(|path| path.parent())
+        .map(|path| path.to_path_buf())
+        .ok_or_else(|| ApiError {
+            code: ErrorCode::ExecutionFailed,
+            message: "iterative execution returned no run artifact root".into(),
+        })?;
+    let verification = RealVerificationRequest {
+        run: execution.run.clone(),
+        worktree_path: execution.worktree_path.clone(),
+        artifact_root,
+        packs,
+        execution_policy: documents.execution_policy.clone(),
+        configuration_hash: documents.configuration.content_hash.clone(),
+        provider_profile_hash: documents.profile.content_hash.clone(),
+        disclosure_grant_hash: documents.disclosure_grant.content_hash.clone(),
+        candidate: execution.candidate.clone(),
+        review: execution.review.clone(),
+        trajectories: execution
+            .trajectories
+            .iter()
+            .map(|trajectory| TrajectoryReferenceV2 {
+                id: trajectory.id.clone(),
+                candidate_revision: trajectory.candidate_revision.clone(),
+                content_hash: trajectory.content_hash.clone(),
+            })
+            .collect(),
+        model_usage: execution.model_usage.clone(),
+        artifacts: execution.artifacts.clone(),
+        evaluated_at: OffsetDateTime::now_utc(),
+    };
+    let redactor = Redactor::from_approved_environment()?;
+    let evaluator = TrustedEvaluator::new(&redactor);
+    let mut coordinator = Coordinator::open(&execution.database_path)?;
+    let finalization = coordinator.finalize_real_with(&evaluator, verification)?;
+    Ok(RealRunLocalOutcome {
+        execution,
+        finalization,
+    })
+}
+
 /// Run the deterministic local path through independent verification.
 /// T030 has no background worker service, so both wait and non-wait invocation complete synchronously.
 pub fn run(request: ExecuteLocalRequest) -> Result<RunLocalOutcome, ApiError> {
@@ -152,21 +225,12 @@ pub fn run(request: ExecuteLocalRequest) -> Result<RunLocalOutcome, ApiError> {
             message: "run brief must be nonempty".to_owned(),
         });
     }
-    if let ProviderSelection::OpenAi { configuration } = &request.provider {
-        let documents = RealProviderDocuments::load(configuration).map_err(ApiError::from_model)?;
-        let execution = execute_real_iterative(request.repository, request.brief, &documents)?;
-        let candidate = execution.run.candidate_revision.clone().unwrap_or_default();
-        let artifact_root = execution
-            .artifact_paths
-            .first()
-            .and_then(|path| path.parent())
-            .map(|path| path.display().to_string())
-            .unwrap_or_else(|| "the run artifact directory".to_owned());
+    if matches!(&request.provider, ProviderSelection::OpenAi { .. }) {
         return Err(ApiError {
-            code: ErrorCode::ExecutionFailed,
-            message: format!(
-                "execution_failed: iterative candidate {candidate} and independent review are preserved in {artifact_root}; trusted evaluator finalization remains issue #31"
-            ),
+            code: ErrorCode::PolicyDenied,
+            message:
+                "provider_not_configured: real execution requires the explicit run_real composition"
+                    .into(),
         });
     }
     let execution = execute(ExecuteLocalRequest {

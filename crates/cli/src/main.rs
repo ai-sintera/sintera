@@ -4,8 +4,8 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use sintera_api::{
-    ApiError, ExecuteLocalRequest, ProviderSelection, RunState, SkillManifest, execute, run,
-    skill_promote, skill_rollback,
+    ApiError, ExecuteLocalRequest, ProviderSelection, Run, RunState, SkillManifest, execute, run,
+    run_real, skill_promote, skill_rollback,
 };
 
 fn main() {
@@ -66,42 +66,54 @@ fn run_command(arguments: &[OsString]) -> i32 {
         Ok(request) => request,
         Err(code) => return code,
     };
+    if matches!(&request.provider, ProviderSelection::OpenAi { .. }) {
+        return match run_real(request) {
+            Ok(outcome) => report_terminal(
+                &outcome.finalization.run,
+                &outcome.finalization.evidence_path,
+            ),
+            Err(error) => report_error(error),
+        };
+    }
     match run(request) {
-        Ok(outcome) => {
-            let finalization = outcome.finalization;
-            match serde_json::to_string_pretty(&finalization.run) {
-                Ok(json) => println!("{json}"),
-                Err(_) => {
-                    eprintln!("execution_failed: terminal run projection could not be serialized");
-                    return 4;
-                }
-            }
-            match finalization.run.state {
-                RunState::Completed => {
-                    eprintln!(
-                        "verified evidence: {}",
-                        finalization.evidence_path.display()
-                    );
-                    0
-                }
-                RunState::Failed => {
-                    eprintln!(
-                        "verification failed; preserved evidence: {}",
-                        finalization.evidence_path.display()
-                    );
-                    4
-                }
-                _ => {
-                    eprintln!("verification did not produce a terminal decision");
-                    4
-                }
-            }
-        }
-        Err(error) => {
-            eprintln!("{error}");
-            error.exit_code()
+        Ok(outcome) => report_terminal(
+            &outcome.finalization.run,
+            &outcome.finalization.evidence_path,
+        ),
+        Err(error) => report_error(error),
+    }
+}
+
+fn report_terminal(run: &Run, evidence_path: &std::path::Path) -> i32 {
+    match serde_json::to_string_pretty(run) {
+        Ok(json) => println!("{json}"),
+        Err(_) => {
+            eprintln!("execution_failed: terminal run projection could not be serialized");
+            return 4;
         }
     }
+    match run.state {
+        RunState::Completed => {
+            eprintln!("verified evidence: {}", evidence_path.display());
+            0
+        }
+        RunState::Failed => {
+            eprintln!(
+                "verification failed; preserved evidence: {}",
+                evidence_path.display()
+            );
+            4
+        }
+        _ => {
+            eprintln!("verification did not produce a terminal decision");
+            4
+        }
+    }
+}
+
+fn report_error(error: ApiError) -> i32 {
+    eprintln!("{error}");
+    error.exit_code()
 }
 
 fn skill_command(arguments: &[OsString]) -> i32 {

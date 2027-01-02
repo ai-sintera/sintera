@@ -161,6 +161,89 @@ pub(crate) fn command(
     })
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FixedCommandFailure {
+    reason: &'static str,
+}
+
+impl FixedCommandFailure {
+    pub const fn reason(&self) -> &'static str {
+        self.reason
+    }
+}
+
+#[derive(Debug)]
+pub struct FixedCommandOutput {
+    pub exit_code: Option<i32>,
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+    pub termination: ProcessTermination,
+}
+
+/// Execute an independently selected evaluator command without JSON-to-argv mapping or a shell.
+/// The returned bytes remain inside the trusted evaluator until it hashes and redacts diagnostics.
+pub fn execute_evaluator_command(
+    worktree: &Worktree,
+    command: &CommandPolicy,
+    working_directory: &str,
+    policy: &ExecutionPolicy,
+    cancellation: &CancellationToken,
+) -> Result<FixedCommandOutput, FixedCommandFailure> {
+    let root = GuardedRoot::new(worktree).map_err(fixed_failure)?;
+    let directory = validate_path(
+        working_directory,
+        policy,
+        PathAccess::Read,
+        PathKind::FileOrDirectory,
+    )
+    .map_err(fixed_failure)?;
+    root.precheck(&directory, PathKind::FileOrDirectory)
+        .map_err(fixed_failure)?;
+    verify_executable_identity(command).map_err(fixed_failure)?;
+    verify_command_filesystem(&root, policy).map_err(fixed_failure)?;
+    let write_roots = command_write_roots(&root, policy).map_err(fixed_failure)?;
+    let output_limit = command
+        .max_output_bytes
+        .min(policy.limits.max_tool_output_bytes) as usize;
+    let current_directory = if directory.is_root {
+        root.path().to_path_buf()
+    } else {
+        root.path().join(&directory.relative)
+    };
+    let process = BoundedCommand::new(
+        &command.executable,
+        command.fixed_arguments.clone(),
+        current_directory,
+    )
+    .map_err(|_| fixed_failure("command_denied"))?
+    .with_environment(command.environment.clone())
+    .with_timeout(Duration::from_secs(
+        command
+            .timeout_seconds
+            .min(policy.limits.max_command_seconds),
+    ))
+    .with_output_limits(output_limit, output_limit)
+    .with_evaluator_sandbox(root.path(), &write_roots)
+    .map_err(fixed_failure_domain)?;
+    let output = process
+        .execute_cancellable(Some(cancellation))
+        .map_err(fixed_failure_domain)?;
+    Ok(FixedCommandOutput {
+        exit_code: output.status.code(),
+        stdout: output.stdout,
+        stderr: output.stderr,
+        termination: output.termination,
+    })
+}
+
+fn fixed_failure(reason: &'static str) -> FixedCommandFailure {
+    FixedCommandFailure { reason }
+}
+
+fn fixed_failure_domain(error: sintera_domain::DomainError) -> FixedCommandFailure {
+    fixed_failure(process_reason(error))
+}
+
 pub(crate) fn git_inspect(
     worktree: &Worktree,
     operation: &str,

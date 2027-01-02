@@ -55,7 +55,7 @@
     "producer": "Sintera independent evaluator",
     "consumers": ["Sintera coordinator", "Sintera repair policy", "Sintera evidence replay"],
     "compatibility": "Exact 1.0 and exact candidate/pack/check/command identity are required. Only passed is a successful required gate; denied/timeout/cancelled/failed preserve bounded redacted diagnostics.",
-    "hashRule": "content_hash is SHA-256 over canonical redacted JSON excluding content_hash. output_sha256 covers bounded raw diagnostic bytes before redaction only inside the trusted evaluator; persisted diagnostics contain no credentials.",
+    "hashRule": "content_hash is SHA-256 over canonical redacted JSON excluding content_hash. arguments_hash is SHA-256 over the canonical JSON fixed_arguments array. output_sha256 is SHA-256 over stdout byte length as unsigned 64-bit big-endian, bounded raw stdout, stderr byte length in the same form, then bounded raw stderr; raw bytes remain only inside the trusted evaluator and persisted diagnostics contain no credentials.",
     "invalidExamples": [{"schema_version": "1.0", "id": "evaluation-stale", "candidate_revision": "not-a-revision", "status": "passed"}]
   }
 }
