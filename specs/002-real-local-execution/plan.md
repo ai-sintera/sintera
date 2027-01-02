@@ -73,7 +73,9 @@ owning issues and cannot be inferred from this design gate.
 - Decisions: [ADR-001](decisions/ADR-001.md) provider; [ADR-002](decisions/ADR-002.md) tools;
   [ADR-003](decisions/ADR-003.md) lineage; [ADR-004](decisions/ADR-004.md) delivery;
   [ADR-005](decisions/ADR-005.md) checkpoints/evidence/observability;
-  [ADR-006](decisions/ADR-006.md) live evaluation.
+  [ADR-006](decisions/ADR-006.md) live evaluation;
+  [ADR-007](decisions/ADR-007.md) additive native function-call continuation;
+  [ADR-008](decisions/ADR-008.md) separate live provider acceptance in issue #38.
 - Security/evaluation: [threat-model.md](./threat-model.md), [evaluation-plan.md](./evaluation-plan.md),
   and [checklists/](./checklists/).
 - Validation guide: [quickstart.md](./quickstart.md).
@@ -107,7 +109,8 @@ enter the Run state machine. Observability has no state authority.
 1. **#29 (T001–T009)**: complete SDD artifacts, negative validator tests, generic two-feature validator,
    executed design evidence. No production runtime.
 2. **#12 (T101–T103)**: contract/failing tests, provider profiles/gateway, OpenAI adapter, streams/
-   structured/tools, budgets/usage, disclosure/credential/network controls, opt-in smoke.
+   structured/tools, budgets/usage, disclosure/credential/network controls, and the opt-in smoke test.
+   Actual separately authorized G1 execution is #38/T604 under ADR-008.
 3. **#13 (T111–T113)**: registry/policy, native filesystem/Git/command tools, one-shot approvals, audit,
    timeout/output/cancellation security regressions.
 4. **#30 (T201–T202)**: iterative real context and tool rounds, candidate-pinned distinct review,

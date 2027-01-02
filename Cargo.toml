@@ -6,6 +6,8 @@ members = [
     "crates/domain",
     "crates/evaluator",
     "crates/harnesses",
+    "crates/model-gateway",
+    "crates/openai-provider",
     "crates/providers",
     "crates/runner",
     "crates/skills",

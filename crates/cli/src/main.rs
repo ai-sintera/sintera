@@ -4,8 +4,8 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use sintera_api::{
-    ApiError, ExecuteLocalRequest, RunState, SkillManifest, execute, run, skill_promote,
-    skill_rollback,
+    ApiError, ExecuteLocalRequest, ProviderSelection, RunState, SkillManifest, execute, run,
+    skill_promote, skill_rollback,
 };
 
 fn main() {
@@ -15,7 +15,7 @@ fn main() {
 fn dispatch(arguments: Vec<OsString>) -> i32 {
     let Some(command) = arguments.first().and_then(|value| value.to_str()) else {
         eprintln!(
-            "usage: sintera execute|run --repository <path> --brief <text> [--wait]; sintera skill promote|rollback ..."
+            "usage: sintera execute --repository <path> --brief <text> --wait; sintera run --repository <path> --brief <text> [--provider openai --config <run-configuration.json>] [--wait]; sintera skill promote|rollback ..."
         );
         return 2;
     };
@@ -227,6 +227,8 @@ fn parse_local(
 ) -> Result<ExecuteLocalRequest, i32> {
     let mut repository: Option<PathBuf> = None;
     let mut brief: Option<String> = None;
+    let mut provider: Option<String> = None;
+    let mut configuration: Option<PathBuf> = None;
     let mut wait = false;
     let mut index = 0;
     while index < arguments.len() {
@@ -247,6 +249,18 @@ fn parse_local(
                 brief = Some(value.to_owned());
                 index += 2;
             }
+            Some("--provider") if provider.is_none() && index + 1 < arguments.len() => {
+                let Some(value) = arguments[index + 1].to_str() else {
+                    eprintln!("--provider must be valid UTF-8");
+                    return Err(2);
+                };
+                provider = Some(value.to_owned());
+                index += 2;
+            }
+            Some("--config") if configuration.is_none() && index + 1 < arguments.len() => {
+                configuration = Some(PathBuf::from(&arguments[index + 1]));
+                index += 2;
+            }
             _ => {
                 eprintln!("invalid or duplicate {command} option");
                 return Err(2);
@@ -254,16 +268,30 @@ fn parse_local(
         }
     }
     let (Some(repository), Some(brief)) = (repository, brief) else {
-        eprintln!("usage: sintera {command} --repository <path> --brief <text> [--wait]");
+        eprintln!(
+            "usage: sintera {command} --repository <path> --brief <text> [--provider openai --config <run-configuration.json>] [--wait]"
+        );
         return Err(2);
     };
     if wait_required && !wait {
         eprintln!("usage: sintera execute --repository <path> --brief <text> --wait");
         return Err(2);
     }
+    let provider = match (provider.as_deref(), configuration, command) {
+        (None, None, "run") => ProviderSelection::DeterministicFixture,
+        (None, None, "execute") => ProviderSelection::DeterministicFixture,
+        (Some("openai"), Some(configuration), "run") => ProviderSelection::OpenAi { configuration },
+        _ => {
+            eprintln!(
+                "provider_not_configured: run requires either no provider flags for the legacy fixture or --provider openai --config <run-configuration.json>"
+            );
+            return Err(3);
+        }
+    };
     Ok(ExecuteLocalRequest {
         repository,
         brief,
         wait,
+        provider,
     })
 }

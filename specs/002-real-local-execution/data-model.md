@@ -117,6 +117,12 @@ argument accumulation, and EOF without a terminal event fail. `ModelResult` reco
 messages/calls/structured output, latency, usage, and priced or unknown cost. Raw wire responses and hidden
 reasoning are not canonical entities.
 
+Under ADR-007, an input item may optionally carry an assistant's completed `tool_calls` or a tool result's
+`tool_call_id`. A tool result must reference an earlier assistant call in the same canonical request.
+These additive optional fields translate to native provider function-call continuation; omission retains
+the original canonical bytes and no stored migration is needed. Assistant history uses `model_output`
+as an untrusted provider-origin source label, distinct from trusted operator instructions.
+
 ## ToolCall, PolicyDecision, and ToolResult
 
 A canonical tool call binds its name/schema version and parsed arguments to run/task/session/generation/

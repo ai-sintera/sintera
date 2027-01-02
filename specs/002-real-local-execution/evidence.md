@@ -1,8 +1,10 @@
 # Evidence: Real Local Execution
 
 **Scope**: Issue #29 specification/architecture/threat-model artifacts and future real-execution evidence
-**Status**: Issue #29 local artifact/tooling verification passed; all production runtime, security, live,
-and dogfood checks remain pending their owning issues. Required remote PR CI is a separate delivery gate.
+**Status**: Issue #29 design and issue #12 offline implementation, compatibility, budget, and scoped
+security evidence passed. Separately authorized G1 execution is tracked as T604 in issue #38 under ADR-008;
+it is UNRUN and no live-provider success is claimed. All downstream runtime, security-assembled, and dogfood
+checks remain pending. Required remote PR CI is a separate delivery gate.
 
 This file records only executed checks and actual outcomes. A pending section is a planned evidence anchor,
 not a pass. Completed MVP evidence remains exclusively in `specs/001-mvp/evidence.md` and is not rewritten.
@@ -87,10 +89,91 @@ not a pass. Completed MVP evidence remains exclusively in `specs/001-mvp/evidenc
   principles. Zero missing, partial, contradicting, or unrequested findings remained; no convergence task
   was appended and downstream T101+ stayed explicitly future scope.
 
-## Provider gateway (pending #12)
+## Provider gateway (issue #12; offline implementation pass, live acceptance in #38)
 
-Pending FR-001–FR-008 evidence, opt-in provider smoke, capabilities, streams, usage, disclosure,
-credential/network isolation, budgets, and SC-001/002/004/011 scoped results.
+### Test-first and implementation evidence
+
+- New gateway tests were run before implementation and failed on the absent provider-neutral API. After
+  initial implementation, fixture defects were corrected and capability, admission, identity/hash,
+  disclosure, stream, structured-output, tool-stop, retry, timeout, token/time/cost budget, and
+  priced/unknown-usage tests passed. OpenAI wire tests likewise failed before the adapter existed. Public
+  API composition tests failed on missing composition functions, and the CLI no-fallback test failed with
+  exit 2 before explicit provider parsing was implemented.
+- Convergence found and test-first remediated two defects: direct adapter calls originally lacked their
+  own disclosure/policy check (T602), and attempt audit used a local sequence rather than the caller's
+  attempt (T603). The direct denied-brief regression proves zero transport calls; the retry audit regression
+  proves caller attempt 7 records attempts 7 and 8.
+- ADR-007 closes a native continuation gap found during analysis. Optional assistant `tool_calls`, tool
+  `tool_call_id`, and the untrusted `model_output` source label preserve native function-call/output
+  identity. Omitted optional fields preserve prior canonical bytes; mismatched, duplicate, unanswered, or
+  schema-invalid continuation is rejected. The additive schema examples and complete SDD validation pass.
+
+### Executed commands and results
+
+- `cargo fmt --all --check` — passed.
+- `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` — passed with no warnings.
+- Final `cargo test --workspace --all-features --locked` after ADR-007 — 159 passed, 1 ignored across
+  48 suites. The ignored test is the deliberately unrun G1 live smoke; every executed test passed.
+- Focused offline tests cover every required capability rejection before invocation, exact profile/run/
+  policy/grant/request hashes, unknown majors/fields, strict structured output, native function arguments,
+  malformed/reordered/duplicate/incomplete/flooded streams, no events released before terminal validation,
+  pre-transmission-only bounded retry, no ambiguous retry, and per-attempt provider/model/usage/latency.
+- `./scripts/validate-sdd` — passed 42 contracts across two features after ADR-007, including both omitted
+  and continued native-call examples, architecture imports, and FR/SC traceability.
+- `uv run --frozen --group sdd python -I -m unittest discover -s tests -v` — passed 53/53.
+- Existing locked CLI/SkillOpt builds and `validate_local_execution.py`, `validate_verification.py`, and
+  `validate_skillopt.py` passed, preserving deterministic fixture behavior, candidate-pinned evidence,
+  event replay, and all eight optimizer modes.
+
+### Dependency and supply-chain review
+
+- Direct dependency is exactly reqwest 0.13.6 with `blocking`, `json`, and `rustls`, default features off.
+  `git ls-remote` verified tag `v0.13.6` at `a2c30e4c23248aff9177afd8a5e82ea5f5153c4c`; crate metadata
+  reports Rust 1.85 and MIT OR Apache-2.0, compatible with Rust 1.101.0. Cargo.lock records registry checksum
+  `0e0653e9e1f72c9407e6ce9b60f1b71b1a8a1d73ad6ba82a8060205ac785ebe6`.
+- `cargo fetch --locked` succeeded. A local manifest inventory reviewed all 137 added registry packages and
+  found no missing license declaration. Reported licenses are permissive/project-compatible MIT, Apache-2.0,
+  ISC, BSD-3-Clause, Unicode-3.0, Zlib, CC0-1.0/MIT-0, CDLA-Permissive-2.0, and documented combinations;
+  the aws-lc and ring combined license expressions were included rather than ignored. No provider SDK was
+  introduced. Exact versions remain in `Cargo.lock`.
+
+### Disclosure, credential, and network boundaries
+
+- Public API and direct adapter calls both require exact profile/grant/policy hashes. Brief, repository
+  path/category, expiry, and tool/reviewer source denials occur before credential resolution or transport.
+  The only endpoint is `https://api.openai.com/v1/responses`; reqwest redirects and ambient proxies are
+  disabled, HTTPS is required, and no request model/body field selects a URL, proxy, credential, or redirect.
+- `OPENAI_API_KEY` is resolved only inside `OpenAIProvider` at call time. Authorization values are redacted
+  from `Debug`; raw HTTP errors/bodies are not copied into model errors. A credential in outbound content
+  blocks transmission. Reflected credentials, including a canary split across text deltas, block terminal
+  completion; provisional events remain inside the adapter/gateway and cannot reach observers on failure.
+- No raw headers, SSE wire payloads, hidden reasoning, or credentials are added to trajectories/evidence.
+  Existing tool/evaluator/process boundaries remain unchanged and were inspected: `BoundedCommand` uses
+  `env_clear` with explicit environments, evaluator Git uses the same primitive, and worktree Git also uses
+  `env_clear`. Execution-policy network flags remain `allow_tools=false` and `allow_evaluators=false`.
+  These are scoped #12 results, not the later assembled ATK-003/004/013/014/018 verdict.
+- CLI `--provider openai` without complete configuration returns `provider_not_configured`, creates no
+  `.sintera` state, and never invokes the deterministic fixture. A valid real composition stops explicitly
+  at the issue-#30 boundary without a provider call; no iterative run is claimed by #12.
+
+### G1 live provider smoke — UNRUN / issue #38
+
+- The `opt_in_real_openai_smoke_through_public_composition` integration test exists in
+  `crates/api/tests/real_provider.rs`, is `#[ignore]`, and calls the same public document loader/composition
+  and gateway as the operator path. It requires exact unexpired authorization bound to the configuration
+  hash and a priced budget of at most one call, 4,096 input tokens, 64 output tokens, 60 seconds, and the
+  separately authorized cost ceiling. It asserts exact provider/model, token usage, latency, priced cost,
+  and a valid content-hashed `model-result.v1`.
+- Presence-only inspection found `SINTERA_OPENAI_SMOKE_CONFIG`,
+  `SINTERA_OPENAI_SMOKE_AUTHORIZATION`, and `OPENAI_API_KEY` all absent. No value was requested or printed.
+  The test was not run, no real provider request or spend occurred, and G1/SC-001/SC-011 live evidence
+  remains pending T604 in issue #38 under ADR-008. Offline/ignored status is not reported as a live pass;
+  the scope split permits implementation delivery but not a real-provider acceptance claim.
+
+## Disclosure, credential, and network boundaries (issue #12)
+
+Executed scoped results are recorded above; later iterative/evaluator/adversarial and observability evidence
+remains pending #30/#31/#34/#15.
 
 ## Native tools (pending #13)
 
@@ -144,9 +227,14 @@ and independent verdict with exact source/artifact hashes.
 
 ## Known limitations
 
-- Issue #29 authors design and SDD validation tooling only. No production provider, tool, evaluator,
-  repair, delivery, checkpoint, observability, or dogfood runtime is implemented or claimed.
-- Public provider documentation was researched without a live API request. Exact transitive reqwest
-  dependencies and licenses remain a #12 lock/review gate; exact OpenTelemetry dependencies remain #15.
+- Issue #12 implements the provider-neutral gateway and one production OpenAI adapter, but not the iterative
+  agent loop, native Tool Gateway, real evaluators, repair, delivery, checkpoints, observability, or dogfood.
+  Those remain with their downstream issues and are not claimed by the scoped offline evidence.
+- Public provider documentation and exact reqwest tag/transitive lock/licenses were reviewed without a live
+  API request. The G1 live smoke remains UNRUN and is owned by issue #38/T604 under ADR-008; exact
+  OpenTelemetry dependencies remain a #15 research gate.
+- The initial strict provider profile supports a bounded JSON Schema subset and fails unsupported keywords
+  before execution. Broader schema compatibility requires another reviewed profile/contract decision, not
+  silent acceptance of unvalidated output.
 - Future dogfood base revisions and monetary limits are intentionally not guessed; they must be pinned in
   authorized benchmark manifests before #35 execution.
